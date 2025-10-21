@@ -1,0 +1,7 @@
+Token                         Lexeme                        Property                      Line    Column  
+INT_CONST                     0x10                          16                            1       0       
+SEMICOLON                     ;                                                           1       4       
+IDENT                         a                             a                             3       0       
+PLUS                          +                                                           3       1       
+IDENT                         b                             b                             3       2       
+SEMICOLON                     ;                                                           3       3       
