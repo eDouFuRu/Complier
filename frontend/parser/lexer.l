@@ -212,22 +212,6 @@ int handleTab()
     return TAB_WIDTH - ((c - 1) % TAB_WIDTH) - 1;
 }
 
-/*
- * 函数：convertToInt
- * 作用：将 C 风格数字字面量字符串解析为整数（long long），
- *       支持十进制、十六进制（0x/0X 前缀）与八进制（以 0 开头）。
- * 参数：
- *   - str: 指向要解析的以 '\0' 结尾的字符串，可带可选的正负号；
- *   - end: 解析终止哨兵字符，当遇到该字符或 '\0' 时停止；常用传入 '\0'；
- *   - isLongLong: 输出标志，若结果超出 int 范围（INT_MIN..INT_MAX），则置 true；
- * 处理：
- *   - 自动识别基数：0x/0X 开头为 16 进制；0 开头且下一位为数字则按 8 进制；否则 10 进制；
- *   - 连续累乘累加构造结果；遇到非本基数合法字符即停止；
- *   - 若前缀为 '-' 则最终结果取相反数；
- * 边界：
- *   - 不进行全面溢出检测（long long 级别），仅通过 isLongLong 提示超出 int 范围；
- * 返回：解析得到的 long long 值（可能超出 int 范围）。
- */
 long long convertToInt(const char* str, const char end, bool& isLongLong)
 {
     // 该函数用于将字符串转换为整数，能正确处理格式无误的十进制、十六进制和八进制整数
@@ -235,33 +219,49 @@ long long convertToInt(const char* str, const char end, bool& isLongLong)
 
     int         base       = 10;
     long long   result     = 0;
-    bool        isNegative = false;
+    int         isNegative = 0;
     const char* ptr        = str;
+    static int  zeroOffset = '0';
+    static int  aOffset    = 'a' - 10;
+    static int  AOffset    = 'A' - 10;
+    int*        offset     = NULL;
+    isLongLong             = false;
 
-    isLongLong = false;
-
-    if (*ptr == '-') { isNegative = true; ++ptr; }
+    if (*ptr == '-')
+    {
+        isNegative = 1;
+        ++ptr;
+    }
     else if (*ptr == '+') { ++ptr; }
 
-    if (ptr[0] == '0' && (ptr[1] == 'x' || ptr[1] == 'X')) { base = 16; ptr += 2; }
-    else if (ptr[0] == '0' && std::isdigit(ptr[1])) { base = 8; ptr += 1; }
-
-    while (*ptr != end && *ptr != '\0')
+    if (ptr[0] == '0' && (ptr[1] == 'x' || ptr[1] == 'X'))
     {
-        int digit = 0;
+        base = 16;
+        ptr += 2;
+    }
+    else if (ptr[0] == '0')
+    {
+        base = 8;
+        ptr += 1;
+    }
+
+    while (*ptr != end)
+    {
+        int value = 0;
+
         if (base == 16)
         {
-            if (*ptr >= '0' && *ptr <= '9') digit = *ptr - '0';
-            else if (*ptr >= 'a' && *ptr <= 'f') digit = *ptr - 'a' + 10;
-            else if (*ptr >= 'A' && *ptr <= 'F') digit = *ptr - 'A' + 10;
-            else break;
+            if (*ptr >= '0' && *ptr <= '9')
+                offset = &zeroOffset;
+            else if (*ptr >= 'a' && *ptr <= 'f')
+                offset = &aOffset;
+            else if (*ptr >= 'A' && *ptr <= 'F')
+                offset = &AOffset;
         }
-        else
-        {
-            if (!std::isdigit(*ptr)) break;
-            digit = *ptr - '0';
-        }
-        result = result * base + digit;
+        else { offset = &zeroOffset; }
+
+        value  = *ptr - *offset;
+        result = result * base + value;
         ++ptr;
     }
 
@@ -270,136 +270,161 @@ long long convertToInt(const char* str, const char end, bool& isLongLong)
     if (result > std::numeric_limits<int>::max() || result < std::numeric_limits<int>::min())
     {
         isLongLong = true;
+        if (result > std::numeric_limits<long long>::max() || result < std::numeric_limits<long long>::min())
+        {
+            throw std::out_of_range(str + std::string(" overflow or underflow for long long"));
+        }
     }
 
     return result;
 }
 
-/*
- * 函数：convertToFloatDec
- * 作用：解析十进制浮点数字面量，支持以下形式：
- *   - [+-]? DIGITS '.' DIGITS? ([eE][+-]?DIGITS)?
- *   - [+-]? '.' DIGITS ([eE][+-]?DIGITS)?
- *   - [+-]? DIGITS [eE][+-]?DIGITS
- * 说明：
- *   - 先解析整数部分与小数部分，再解析科学计数法指数，最终组合为 double；
- *   - 若超出 float 表示范围，抛出 std::out_of_range；
- * 参数：
- *   - str: 指向以 '\0' 结尾的待解析字符串；允许前导正负号；
- * 返回：
- *   - 成功时返回解析后的 float 值；
- *   - 输入为 nullptr 时返回 0.0f。
- */
 float convertToFloatDec(const char* str)
 {
     // 该函数用于将字符串转换为浮点数，能正确处理格式无误的十进制浮点数
 
-    if (!str) return 0.0f;
+    const char* head = str;
+    if (str == NULL) { return 0.0f; }
 
     int sign = 1;
-    if (*str == '-') { sign = -1; ++str; }
-    else if (*str == '+') { ++str; }
+    if (*str == '-')
+    {
+        sign = -1;
+        str++;
+    }
+    else if (*str == '+') { str++; }
 
     double integerPart = 0.0;
-    while (std::isdigit(*str)) { integerPart = integerPart * 10 + (*str - '0'); ++str; }
+    while (isdigit(*str))
+    {
+        integerPart = integerPart * 10 + (*str - '0');
+        str++;
+    }
 
     double fractionPart = 0.0;
     if (*str == '.')
     {
-        ++str;
-        double div = 10.0;
-        while (std::isdigit(*str)) { fractionPart += (*str - '0') / div; div *= 10.0; ++str; }
+        str++;
+        double divisor = 10.0;
+        while (isdigit(*str))
+        {
+            fractionPart += (*str - '0') / divisor;
+            divisor *= 10.0;
+            str++;
+        }
     }
 
     double value = integerPart + fractionPart;
 
     if (*str == 'e' || *str == 'E')
     {
-        ++str;
+        str++;
         int expSign = 1;
-        if (*str == '-') { expSign = -1; ++str; }
-        else if (*str == '+') { ++str; }
+        if (*str == '-')
+        {
+            expSign = -1;
+            str++;
+        }
+        else if (*str == '+') { str++; }
+
         int exponent = 0;
-        while (std::isdigit(*str)) { exponent = exponent * 10 + (*str - '0'); ++str; }
-        value *= std::pow(10.0, expSign * exponent);
+        while (isdigit(*str))
+        {
+            exponent = exponent * 10 + (*str - '0');
+            str++;
+        }
+
+        value *= pow(10, expSign * exponent);
     }
 
     value = sign * value;
-    if (value > std::numeric_limits<float>::max()) throw std::out_of_range("float overflow");
-    if (value < -std::numeric_limits<float>::max()) throw std::out_of_range("float underflow");
+
+    if (value > std::numeric_limits<float>::max() || value < -std::numeric_limits<float>::max())
+    {
+        throw std::out_of_range(
+            head + ((value > std::numeric_limits<float>::max()) ? std::string(" overflow") : std::string(" underflow")));
+    }
+
     return static_cast<float>(value);
 }
 
-/*
- * 函数：convertToFloatHex
- * 作用：解析十六进制浮点数字面量，遵循 C/C++ 语法：
- *   - [+-]? 0x HEX* ('.' HEX*)? [pP][+-]?DIGITS
- * 说明：
- *   - 基数部分按 16 进制解析（整数与小数分开累积），指数部分以 2 为底（p 指数）；
- *   - 先构造 value = integerPart + fractionPart，再乘以 2^(expSign*exponent)；
- *   - 若超出 float 表示范围，抛出 std::out_of_range；
- * 参数：
- *   - str: 指向以 '\0' 结尾的待解析字符串；允许前导正负号与 0x/0X 前缀；
- * 返回：
- *   - 成功时返回解析后的 float 值；
- *   - 输入为 nullptr 时返回 0.0f。
- */
 float convertToFloatHex(const char* str)
 {
     // 该函数用于将字符串转换为浮点数，能正确处理格式无误的十六进制浮点数
 
-    if (!str) return 0.0f;
+    const char* head = str;
+    if (str == NULL) { return 0.0f; }
 
     int sign = 1;
-    if (*str == '-') { sign = -1; ++str; }
-    else if (*str == '+') { ++str; }
+    if (*str == '-')
+    {
+        sign = -1;
+        str++;
+    }
+    else if (*str == '+') { str++; }
 
-    if (*str == '0' && (str[1] == 'x' || str[1] == 'X')) str += 2;
+    if (*str == '0' && (*(str + 1) == 'x' || *(str + 1) == 'X')) { str += 2; }
 
     unsigned long long integerPart = 0;
-    while (std::isxdigit(*str))
+    while (isxdigit(*str))
     {
         int digit = 0;
-        if (std::isdigit(*str)) digit = *str - '0';
-        else if (*str >= 'a' && *str <= 'f') digit = *str - 'a' + 10;
-        else if (*str >= 'A' && *str <= 'F') digit = *str - 'A' + 10;
+        if (isdigit(*str)) { digit = (*str - '0'); }
+        else if (*str >= 'a' && *str <= 'f') { digit = (*str - 'a' + 10); }
+        else if (*str >= 'A' && *str <= 'F') { digit = (*str - 'A' + 10); }
         integerPart = integerPart * 16 + digit;
-        ++str;
+        str++;
     }
 
     double fractionPart = 0.0;
     if (*str == '.')
     {
-        ++str;
-        unsigned long long numerator = 0, denominator = 1;
-        while (std::isxdigit(*str))
+        str++;
+        unsigned long long numerator   = 0;
+        unsigned long long denominator = 1;
+        while (isxdigit(*str))
         {
             int digit = 0;
-            if (std::isdigit(*str)) digit = *str - '0';
-            else if (*str >= 'a' && *str <= 'f') digit = *str - 'a' + 10;
-            else if (*str >= 'A' && *str <= 'F') digit = *str - 'A' + 10;
+            if (isdigit(*str)) { digit = (*str - '0'); }
+            else if (*str >= 'a' && *str <= 'f') { digit = (*str - 'a' + 10); }
+            else if (*str >= 'A' && *str <= 'F') { digit = (*str - 'A' + 10); }
             numerator = numerator * 16 + digit;
             denominator *= 16;
-            ++str;
+            str++;
         }
-        fractionPart = static_cast<double>(numerator) / static_cast<double>(denominator);
+        fractionPart = (double)numerator / (double)denominator;
     }
 
-    double value = static_cast<double>(integerPart) + fractionPart;
+    double value = (double)integerPart + fractionPart;
 
     if (*str == 'p' || *str == 'P')
     {
-        ++str;
+        str++;
         int expSign = 1;
-        if (*str == '-') { expSign = -1; ++str; }
-        else if (*str == '+') { ++str; }
+        if (*str == '-')
+        {
+            expSign = -1;
+            str++;
+        }
+        else if (*str == '+') { str++; }
+
         int exponent = 0;
-        while (std::isdigit(*str)) { exponent = exponent * 10 + (*str - '0'); ++str; }
-        value *= std::pow(2.0, expSign * exponent);
+        while (isdigit(*str))
+        {
+            exponent = exponent * 10 + (*str - '0');
+            str++;
+        }
+
+        value *= pow(2, expSign * exponent);
     }
 
     value = sign * value;
-    if (value > std::numeric_limits<float>::max()) throw std::out_of_range("float overflow");
-    if (value < -std::numeric_limits<float>::max()) throw std::out_of_range("float underflow");
-      return static_cast<float>(value);
+
+    if (value > std::numeric_limits<float>::max() || value < -std::numeric_limits<float>::max())
+    {
+        throw std::out_of_range(
+            head + ((value > std::numeric_limits<float>::max()) ? std::string(" overflow") : std::string(" underflow")));
     }
+
+    return static_cast<float>(value);
+}
