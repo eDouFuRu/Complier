@@ -73,7 +73,7 @@
 %token SEMICOLON COMMA LPAREN RPAREN LBRACKET RBRACKET LBRACE RBRACE
 %token ASSIGN PLUS MINUS STAR SLASH PERCENT
 %token LT GT LE GE EQ NE
-%token LOGICAL_AND LOGICAL_OR
+%token LOGICAL_AND LOGICAL_OR NOT
 %token END
 
 %nterm <FE::AST::Operator> UNARY_OP
@@ -635,6 +635,9 @@ UNARY_OP:
     }
     | MINUS {
         $$ = Operator::SUB;
+    }
+    | NOT {
+        $$ = Operator::NOT;
     }
     ;
     ;

@@ -114,6 +114,7 @@ TODO(Lab1)：参考SysY2022的定义，实现更多的词法，如浮点数、�
 ">="                 { RETT(GE, loc); }
 "&&"                 { RETT(LOGICAL_AND, loc); }
 "||"                 { RETT(LOGICAL_OR, loc); }
+"!"                  { RETT(NOT, loc); }
 
 "="                  { RETT(ASSIGN, loc); }
 "+"                  { RETT(PLUS, loc); }
