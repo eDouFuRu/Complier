@@ -74,6 +74,7 @@
 %token ASSIGN PLUS MINUS STAR SLASH PERCENT
 %token LT GT LE GE EQ NE
 %token LOGICAL_AND LOGICAL_OR NOT
+%token END
 
 %nterm <FE::AST::Operator> UNARY_OP
 %nterm <FE::AST::Type*> TYPE
@@ -611,6 +612,7 @@ UNARY_OP:
     | NOT {
         $$ = Operator::NOT;
     }
+    ;
     ;
 
 %%
