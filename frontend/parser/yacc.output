@@ -1,0 +1,3130 @@
+Terminals unused in grammar
+
+    STR_CONST
+    ERR_TOKEN
+    SWITCH
+    CASE
+    GOTO
+    DO
+
+
+Grammar
+
+    0 $accept: PROGRAM $end
+
+    1 PROGRAM: STMT_LIST END
+
+    2 STMT_LIST: STMT
+    3          | STMT_LIST STMT
+
+    4 STMT: EXPR_STMT
+    5     | VAR_DECL_STMT
+    6     | FUNC_DECL_STMT
+    7     | BLOCK_STMT
+    8     | FOR_STMT
+    9     | IF_STMT
+   10     | WHILE_STMT
+   11     | RETURN_STMT
+   12     | BREAK_STMT
+   13     | CONTINUE_STMT
+   14     | SEMICOLON
+   15     | SLASH_COMMENT
+
+   16 CONTINUE_STMT: CONTINUE SEMICOLON
+
+   17 EXPR_STMT: EXPR SEMICOLON
+
+   18 VAR_DECLARATION: TYPE VAR_DECLARATOR_LIST
+   19                | CONST TYPE VAR_DECLARATOR_LIST
+
+   20 VAR_DECL_STMT: VAR_DECLARATION SEMICOLON
+
+   21 BLOCK_STMT: LBRACE RBRACE
+   22           | LBRACE STMT_LIST RBRACE
+
+   23 FUNC_BODY: LBRACE RBRACE
+   24          | LBRACE STMT_LIST RBRACE
+
+   25 FUNC_DECL_STMT: TYPE IDENT LPAREN PARAM_DECLARATOR_LIST RPAREN FUNC_BODY
+
+   26 FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+   27         | FOR LPAREN EXPR SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+
+   28 IF_STMT: IF LPAREN EXPR RPAREN STMT
+   29        | IF LPAREN EXPR RPAREN STMT ELSE STMT
+
+   30 WHILE_STMT: WHILE LPAREN EXPR RPAREN STMT
+
+   31 RETURN_STMT: RETURN SEMICOLON
+   32            | RETURN EXPR SEMICOLON
+
+   33 BREAK_STMT: BREAK SEMICOLON
+
+   34 PARAM_DECLARATOR: TYPE IDENT
+   35                 | TYPE IDENT LBRACKET RBRACKET
+   36                 | TYPE IDENT ARRAY_DIMENSION_EXPR_LIST
+   37                 | TYPE IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST
+
+   38 PARAM_DECLARATOR_LIST: ε
+   39                      | PARAM_DECLARATOR
+   40                      | PARAM_DECLARATOR_LIST COMMA PARAM_DECLARATOR
+
+   41 VAR_DECLARATOR: LEFT_VAL_EXPR
+   42               | LEFT_VAL_EXPR ASSIGN INITIALIZER
+   43               | IDENT LBRACKET RBRACKET
+   44               | IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST
+   45               | IDENT LBRACKET RBRACKET ASSIGN INITIALIZER
+   46               | IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST ASSIGN INITIALIZER
+
+   47 VAR_DECLARATOR_LIST: VAR_DECLARATOR
+   48                    | VAR_DECLARATOR_LIST COMMA VAR_DECLARATOR
+
+   49 INITIALIZER: NOCOMMA_EXPR
+   50            | LBRACE RBRACE
+   51            | LBRACE INITIALIZER_LIST RBRACE
+
+   52 INITIALIZER_LIST: INITIALIZER
+   53                 | INITIALIZER_LIST COMMA INITIALIZER
+
+   54 ASSIGN_EXPR: LEFT_VAL_EXPR ASSIGN NOCOMMA_EXPR
+
+   55 EXPR_LIST: NOCOMMA_EXPR
+   56          | EXPR_LIST COMMA NOCOMMA_EXPR
+
+   57 EXPR: NOCOMMA_EXPR
+   58     | EXPR COMMA NOCOMMA_EXPR
+
+   59 NOCOMMA_EXPR: LOGICAL_OR_EXPR
+   60             | ASSIGN_EXPR
+
+   61 LOGICAL_OR_EXPR: LOGICAL_AND_EXPR
+   62                | LOGICAL_OR_EXPR LOGICAL_OR LOGICAL_AND_EXPR
+
+   63 LOGICAL_AND_EXPR: EQUALITY_EXPR
+   64                 | LOGICAL_AND_EXPR LOGICAL_AND EQUALITY_EXPR
+
+   65 EQUALITY_EXPR: RELATIONAL_EXPR
+   66              | EQUALITY_EXPR EQ RELATIONAL_EXPR
+   67              | EQUALITY_EXPR NE RELATIONAL_EXPR
+
+   68 RELATIONAL_EXPR: ADDSUB_EXPR
+   69                | RELATIONAL_EXPR LT ADDSUB_EXPR
+   70                | RELATIONAL_EXPR LE ADDSUB_EXPR
+   71                | RELATIONAL_EXPR GT ADDSUB_EXPR
+   72                | RELATIONAL_EXPR GE ADDSUB_EXPR
+
+   73 ADDSUB_EXPR: MULDIV_EXPR
+   74            | ADDSUB_EXPR PLUS MULDIV_EXPR
+   75            | ADDSUB_EXPR MINUS MULDIV_EXPR
+
+   76 MULDIV_EXPR: UNARY_EXPR
+   77            | MULDIV_EXPR STAR UNARY_EXPR
+   78            | MULDIV_EXPR SLASH UNARY_EXPR
+   79            | MULDIV_EXPR PERCENT UNARY_EXPR
+
+   80 UNARY_EXPR: BASIC_EXPR
+   81           | UNARY_OP UNARY_EXPR
+
+   82 BASIC_EXPR: LITERAL_EXPR
+   83           | LEFT_VAL_EXPR
+   84           | LPAREN EXPR RPAREN
+   85           | FUNC_CALL_EXPR
+
+   86 FUNC_CALL_EXPR: IDENT LPAREN RPAREN
+   87               | IDENT LPAREN EXPR_LIST RPAREN
+
+   88 ARRAY_DIMENSION_EXPR: LBRACKET NOCOMMA_EXPR RBRACKET
+
+   89 ARRAY_DIMENSION_EXPR_LIST: ARRAY_DIMENSION_EXPR
+   90                          | ARRAY_DIMENSION_EXPR_LIST ARRAY_DIMENSION_EXPR
+
+   91 LEFT_VAL_EXPR: IDENT
+   92              | IDENT ARRAY_DIMENSION_EXPR_LIST
+
+   93 LITERAL_EXPR: INT_CONST
+   94             | LL_CONST
+   95             | FLOAT_CONST
+
+   96 TYPE: INT
+   97     | FLOAT
+   98     | VOID
+
+   99 UNARY_OP: PLUS
+  100         | MINUS
+  101         | NOT
+
+
+Terminals, with rules where they appear
+
+    $end (0) 0
+    error (256)
+    INT_CONST <int> (258) 93
+    LL_CONST <long long> (259) 94
+    FLOAT_CONST <float> (260) 95
+    STR_CONST <std::string> (261)
+    ERR_TOKEN <std::string> (262)
+    SLASH_COMMENT <std::string> (263) 15
+    IDENT <std::string> (264) 25 34 35 36 37 43 44 45 46 86 87 91 92
+    IF (265) 28 29
+    ELSE (266) 29
+    FOR (267) 26 27
+    WHILE (268) 30
+    CONTINUE (269) 16
+    BREAK (270) 33
+    SWITCH (271)
+    CASE (272)
+    GOTO (273)
+    DO (274)
+    RETURN (275) 31 32
+    CONST (276) 19
+    INT (277) 96
+    FLOAT (278) 97
+    VOID (279) 98
+    SEMICOLON (280) 14 16 17 20 26 27 31 32 33
+    COMMA (281) 40 48 53 56 58
+    LPAREN (282) 25 26 27 28 29 30 84 86 87
+    RPAREN (283) 25 26 27 28 29 30 84 86 87
+    LBRACKET (284) 35 37 43 44 45 46 88
+    RBRACKET (285) 35 37 43 44 45 46 88
+    LBRACE (286) 21 22 23 24 50 51
+    RBRACE (287) 21 22 23 24 50 51
+    ASSIGN (288) 42 45 46 54
+    PLUS (289) 74 99
+    MINUS (290) 75 100
+    STAR (291) 77
+    SLASH (292) 78
+    PERCENT (293) 79
+    LT (294) 69
+    GT (295) 71
+    LE (296) 70
+    GE (297) 72
+    EQ (298) 66
+    NE (299) 67
+    LOGICAL_AND (300) 64
+    LOGICAL_OR (301) 62
+    NOT (302) 101
+    END (303) 1
+    THEN (304)
+
+
+Nonterminals, with rules where they appear
+
+    $accept (50)
+        on left: 0
+    PROGRAM <FE::AST::Root*> (51)
+        on left: 1
+        on right: 0
+    STMT_LIST <std::vector<FE::AST::StmtNode*>*> (52)
+        on left: 2 3
+        on right: 1 3 22 24
+    STMT <FE::AST::StmtNode*> (53)
+        on left: 4 5 6 7 8 9 10 11 12 13 14 15
+        on right: 2 3 26 27 28 29 30
+    CONTINUE_STMT <FE::AST::StmtNode*> (54)
+        on left: 16
+        on right: 13
+    EXPR_STMT <FE::AST::StmtNode*> (55)
+        on left: 17
+        on right: 4
+    VAR_DECLARATION <FE::AST::VarDeclaration*> (56)
+        on left: 18 19
+        on right: 20 26
+    VAR_DECL_STMT <FE::AST::StmtNode*> (57)
+        on left: 20
+        on right: 5
+    BLOCK_STMT <FE::AST::StmtNode*> (58)
+        on left: 21 22
+        on right: 7
+    FUNC_BODY <FE::AST::StmtNode*> (59)
+        on left: 23 24
+        on right: 25
+    FUNC_DECL_STMT <FE::AST::StmtNode*> (60)
+        on left: 25
+        on right: 6
+    FOR_STMT <FE::AST::StmtNode*> (61)
+        on left: 26 27
+        on right: 8
+    IF_STMT <FE::AST::StmtNode*> (62)
+        on left: 28 29
+        on right: 9
+    WHILE_STMT <FE::AST::StmtNode*> (63)
+        on left: 30
+        on right: 10
+    RETURN_STMT <FE::AST::StmtNode*> (64)
+        on left: 31 32
+        on right: 11
+    BREAK_STMT <FE::AST::StmtNode*> (65)
+        on left: 33
+        on right: 12
+    PARAM_DECLARATOR <FE::AST::ParamDeclarator*> (66)
+        on left: 34 35 36 37
+        on right: 39 40
+    PARAM_DECLARATOR_LIST <std::vector<FE::AST::ParamDeclarator*>*> (67)
+        on left: 38 39 40
+        on right: 25 40
+    VAR_DECLARATOR <FE::AST::VarDeclarator*> (68)
+        on left: 41 42 43 44 45 46
+        on right: 47 48
+    VAR_DECLARATOR_LIST <std::vector<FE::AST::VarDeclarator*>*> (69)
+        on left: 47 48
+        on right: 18 19 48
+    INITIALIZER <FE::AST::InitDecl*> (70)
+        on left: 49 50 51
+        on right: 42 45 46 52 53
+    INITIALIZER_LIST <std::vector<FE::AST::InitDecl*>*> (71)
+        on left: 52 53
+        on right: 51 53
+    ASSIGN_EXPR <FE::AST::ExprNode*> (72)
+        on left: 54
+        on right: 60
+    EXPR_LIST <std::vector<FE::AST::ExprNode*>*> (73)
+        on left: 55 56
+        on right: 56 87
+    EXPR <FE::AST::ExprNode*> (74)
+        on left: 57 58
+        on right: 17 26 27 28 29 30 32 58 84
+    NOCOMMA_EXPR <FE::AST::ExprNode*> (75)
+        on left: 59 60
+        on right: 49 54 55 56 57 58 88
+    LOGICAL_OR_EXPR <FE::AST::ExprNode*> (76)
+        on left: 61 62
+        on right: 59 62
+    LOGICAL_AND_EXPR <FE::AST::ExprNode*> (77)
+        on left: 63 64
+        on right: 61 62 64
+    EQUALITY_EXPR <FE::AST::ExprNode*> (78)
+        on left: 65 66 67
+        on right: 63 64 66 67
+    RELATIONAL_EXPR <FE::AST::ExprNode*> (79)
+        on left: 68 69 70 71 72
+        on right: 65 66 67 69 70 71 72
+    ADDSUB_EXPR <FE::AST::ExprNode*> (80)
+        on left: 73 74 75
+        on right: 68 69 70 71 72 74 75
+    MULDIV_EXPR <FE::AST::ExprNode*> (81)
+        on left: 76 77 78 79
+        on right: 73 74 75 77 78 79
+    UNARY_EXPR <FE::AST::ExprNode*> (82)
+        on left: 80 81
+        on right: 76 77 78 79 81
+    BASIC_EXPR <FE::AST::ExprNode*> (83)
+        on left: 82 83 84 85
+        on right: 80
+    FUNC_CALL_EXPR <FE::AST::ExprNode*> (84)
+        on left: 86 87
+        on right: 85
+    ARRAY_DIMENSION_EXPR <FE::AST::ExprNode*> (85)
+        on left: 88
+        on right: 89 90
+    ARRAY_DIMENSION_EXPR_LIST <std::vector<FE::AST::ExprNode*>*> (86)
+        on left: 89 90
+        on right: 36 37 44 46 90 92
+    LEFT_VAL_EXPR <FE::AST::ExprNode*> (87)
+        on left: 91 92
+        on right: 41 42 54 83
+    LITERAL_EXPR <FE::AST::ExprNode*> (88)
+        on left: 93 94 95
+        on right: 82
+    TYPE <FE::AST::Type*> (89)
+        on left: 96 97 98
+        on right: 18 19 25 34 35 36 37
+    UNARY_OP <FE::AST::Operator> (90)
+        on left: 99 100 101
+        on right: 81
+
+
+State 0
+
+    0 $accept: • PROGRAM $end
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    PROGRAM           go to state 22
+    STMT_LIST         go to state 23
+    STMT              go to state 24
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 1
+
+   93 LITERAL_EXPR: INT_CONST •
+
+    $default  reduce using rule 93 (LITERAL_EXPR)
+
+
+State 2
+
+   94 LITERAL_EXPR: LL_CONST •
+
+    $default  reduce using rule 94 (LITERAL_EXPR)
+
+
+State 3
+
+   95 LITERAL_EXPR: FLOAT_CONST •
+
+    $default  reduce using rule 95 (LITERAL_EXPR)
+
+
+State 4
+
+   15 STMT: SLASH_COMMENT •
+
+    $default  reduce using rule 15 (STMT)
+
+
+State 5
+
+   86 FUNC_CALL_EXPR: IDENT • LPAREN RPAREN
+   87               | IDENT • LPAREN EXPR_LIST RPAREN
+   91 LEFT_VAL_EXPR: IDENT •
+   92              | IDENT • ARRAY_DIMENSION_EXPR_LIST
+
+    LPAREN    shift, and go to state 52
+    LBRACKET  shift, and go to state 53
+
+    $default  reduce using rule 91 (LEFT_VAL_EXPR)
+
+    ARRAY_DIMENSION_EXPR       go to state 54
+    ARRAY_DIMENSION_EXPR_LIST  go to state 55
+
+
+State 6
+
+   28 IF_STMT: IF • LPAREN EXPR RPAREN STMT
+   29        | IF • LPAREN EXPR RPAREN STMT ELSE STMT
+
+    LPAREN  shift, and go to state 56
+
+
+State 7
+
+   26 FOR_STMT: FOR • LPAREN VAR_DECLARATION SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+   27         | FOR • LPAREN EXPR SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+
+    LPAREN  shift, and go to state 57
+
+
+State 8
+
+   30 WHILE_STMT: WHILE • LPAREN EXPR RPAREN STMT
+
+    LPAREN  shift, and go to state 58
+
+
+State 9
+
+   16 CONTINUE_STMT: CONTINUE • SEMICOLON
+
+    SEMICOLON  shift, and go to state 59
+
+
+State 10
+
+   33 BREAK_STMT: BREAK • SEMICOLON
+
+    SEMICOLON  shift, and go to state 60
+
+
+State 11
+
+   31 RETURN_STMT: RETURN • SEMICOLON
+   32            | RETURN • EXPR SEMICOLON
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    SEMICOLON    shift, and go to state 61
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 62
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 12
+
+   19 VAR_DECLARATION: CONST • TYPE VAR_DECLARATOR_LIST
+
+    INT    shift, and go to state 13
+    FLOAT  shift, and go to state 14
+    VOID   shift, and go to state 15
+
+    TYPE  go to state 63
+
+
+State 13
+
+   96 TYPE: INT •
+
+    $default  reduce using rule 96 (TYPE)
+
+
+State 14
+
+   97 TYPE: FLOAT •
+
+    $default  reduce using rule 97 (TYPE)
+
+
+State 15
+
+   98 TYPE: VOID •
+
+    $default  reduce using rule 98 (TYPE)
+
+
+State 16
+
+   14 STMT: SEMICOLON •
+
+    $default  reduce using rule 14 (STMT)
+
+
+State 17
+
+   84 BASIC_EXPR: LPAREN • EXPR RPAREN
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 64
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 18
+
+   21 BLOCK_STMT: LBRACE • RBRACE
+   22           | LBRACE • STMT_LIST RBRACE
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    RBRACE         shift, and go to state 65
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    STMT_LIST         go to state 66
+    STMT              go to state 24
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 19
+
+   99 UNARY_OP: PLUS •
+
+    $default  reduce using rule 99 (UNARY_OP)
+
+
+State 20
+
+  100 UNARY_OP: MINUS •
+
+    $default  reduce using rule 100 (UNARY_OP)
+
+
+State 21
+
+  101 UNARY_OP: NOT •
+
+    $default  reduce using rule 101 (UNARY_OP)
+
+
+State 22
+
+    0 $accept: PROGRAM • $end
+
+    $end  shift, and go to state 67
+
+
+State 23
+
+    1 PROGRAM: STMT_LIST • END
+    3 STMT_LIST: STMT_LIST • STMT
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+    END            shift, and go to state 68
+
+    STMT              go to state 69
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 24
+
+    2 STMT_LIST: STMT •
+
+    $default  reduce using rule 2 (STMT_LIST)
+
+
+State 25
+
+   13 STMT: CONTINUE_STMT •
+
+    $default  reduce using rule 13 (STMT)
+
+
+State 26
+
+    4 STMT: EXPR_STMT •
+
+    $default  reduce using rule 4 (STMT)
+
+
+State 27
+
+   20 VAR_DECL_STMT: VAR_DECLARATION • SEMICOLON
+
+    SEMICOLON  shift, and go to state 70
+
+
+State 28
+
+    5 STMT: VAR_DECL_STMT •
+
+    $default  reduce using rule 5 (STMT)
+
+
+State 29
+
+    7 STMT: BLOCK_STMT •
+
+    $default  reduce using rule 7 (STMT)
+
+
+State 30
+
+    6 STMT: FUNC_DECL_STMT •
+
+    $default  reduce using rule 6 (STMT)
+
+
+State 31
+
+    8 STMT: FOR_STMT •
+
+    $default  reduce using rule 8 (STMT)
+
+
+State 32
+
+    9 STMT: IF_STMT •
+
+    $default  reduce using rule 9 (STMT)
+
+
+State 33
+
+   10 STMT: WHILE_STMT •
+
+    $default  reduce using rule 10 (STMT)
+
+
+State 34
+
+   11 STMT: RETURN_STMT •
+
+    $default  reduce using rule 11 (STMT)
+
+
+State 35
+
+   12 STMT: BREAK_STMT •
+
+    $default  reduce using rule 12 (STMT)
+
+
+State 36
+
+   60 NOCOMMA_EXPR: ASSIGN_EXPR •
+
+    $default  reduce using rule 60 (NOCOMMA_EXPR)
+
+
+State 37
+
+   17 EXPR_STMT: EXPR • SEMICOLON
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+
+    SEMICOLON  shift, and go to state 71
+    COMMA      shift, and go to state 72
+
+
+State 38
+
+   57 EXPR: NOCOMMA_EXPR •
+
+    $default  reduce using rule 57 (EXPR)
+
+
+State 39
+
+   59 NOCOMMA_EXPR: LOGICAL_OR_EXPR •
+   62 LOGICAL_OR_EXPR: LOGICAL_OR_EXPR • LOGICAL_OR LOGICAL_AND_EXPR
+
+    LOGICAL_OR  shift, and go to state 73
+
+    $default  reduce using rule 59 (NOCOMMA_EXPR)
+
+
+State 40
+
+   61 LOGICAL_OR_EXPR: LOGICAL_AND_EXPR •
+   64 LOGICAL_AND_EXPR: LOGICAL_AND_EXPR • LOGICAL_AND EQUALITY_EXPR
+
+    LOGICAL_AND  shift, and go to state 74
+
+    $default  reduce using rule 61 (LOGICAL_OR_EXPR)
+
+
+State 41
+
+   63 LOGICAL_AND_EXPR: EQUALITY_EXPR •
+   66 EQUALITY_EXPR: EQUALITY_EXPR • EQ RELATIONAL_EXPR
+   67              | EQUALITY_EXPR • NE RELATIONAL_EXPR
+
+    EQ  shift, and go to state 75
+    NE  shift, and go to state 76
+
+    $default  reduce using rule 63 (LOGICAL_AND_EXPR)
+
+
+State 42
+
+   65 EQUALITY_EXPR: RELATIONAL_EXPR •
+   69 RELATIONAL_EXPR: RELATIONAL_EXPR • LT ADDSUB_EXPR
+   70                | RELATIONAL_EXPR • LE ADDSUB_EXPR
+   71                | RELATIONAL_EXPR • GT ADDSUB_EXPR
+   72                | RELATIONAL_EXPR • GE ADDSUB_EXPR
+
+    LT  shift, and go to state 77
+    GT  shift, and go to state 78
+    LE  shift, and go to state 79
+    GE  shift, and go to state 80
+
+    $default  reduce using rule 65 (EQUALITY_EXPR)
+
+
+State 43
+
+   68 RELATIONAL_EXPR: ADDSUB_EXPR •
+   74 ADDSUB_EXPR: ADDSUB_EXPR • PLUS MULDIV_EXPR
+   75            | ADDSUB_EXPR • MINUS MULDIV_EXPR
+
+    PLUS   shift, and go to state 81
+    MINUS  shift, and go to state 82
+
+    $default  reduce using rule 68 (RELATIONAL_EXPR)
+
+
+State 44
+
+   73 ADDSUB_EXPR: MULDIV_EXPR •
+   77 MULDIV_EXPR: MULDIV_EXPR • STAR UNARY_EXPR
+   78            | MULDIV_EXPR • SLASH UNARY_EXPR
+   79            | MULDIV_EXPR • PERCENT UNARY_EXPR
+
+    STAR     shift, and go to state 83
+    SLASH    shift, and go to state 84
+    PERCENT  shift, and go to state 85
+
+    $default  reduce using rule 73 (ADDSUB_EXPR)
+
+
+State 45
+
+   76 MULDIV_EXPR: UNARY_EXPR •
+
+    $default  reduce using rule 76 (MULDIV_EXPR)
+
+
+State 46
+
+   80 UNARY_EXPR: BASIC_EXPR •
+
+    $default  reduce using rule 80 (UNARY_EXPR)
+
+
+State 47
+
+   85 BASIC_EXPR: FUNC_CALL_EXPR •
+
+    $default  reduce using rule 85 (BASIC_EXPR)
+
+
+State 48
+
+   54 ASSIGN_EXPR: LEFT_VAL_EXPR • ASSIGN NOCOMMA_EXPR
+   83 BASIC_EXPR: LEFT_VAL_EXPR •
+
+    ASSIGN  shift, and go to state 86
+
+    $default  reduce using rule 83 (BASIC_EXPR)
+
+
+State 49
+
+   82 BASIC_EXPR: LITERAL_EXPR •
+
+    $default  reduce using rule 82 (BASIC_EXPR)
+
+
+State 50
+
+   18 VAR_DECLARATION: TYPE • VAR_DECLARATOR_LIST
+   25 FUNC_DECL_STMT: TYPE • IDENT LPAREN PARAM_DECLARATOR_LIST RPAREN FUNC_BODY
+
+    IDENT  shift, and go to state 87
+
+    VAR_DECLARATOR       go to state 88
+    VAR_DECLARATOR_LIST  go to state 89
+    LEFT_VAL_EXPR        go to state 90
+
+
+State 51
+
+   81 UNARY_EXPR: UNARY_OP • UNARY_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    UNARY_EXPR      go to state 91
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 52
+
+   86 FUNC_CALL_EXPR: IDENT LPAREN • RPAREN
+   87               | IDENT LPAREN • EXPR_LIST RPAREN
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    RPAREN       shift, and go to state 93
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    EXPR_LIST         go to state 94
+    NOCOMMA_EXPR      go to state 95
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 53
+
+   88 ARRAY_DIMENSION_EXPR: LBRACKET • NOCOMMA_EXPR RBRACKET
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 96
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 54
+
+   89 ARRAY_DIMENSION_EXPR_LIST: ARRAY_DIMENSION_EXPR •
+
+    $default  reduce using rule 89 (ARRAY_DIMENSION_EXPR_LIST)
+
+
+State 55
+
+   90 ARRAY_DIMENSION_EXPR_LIST: ARRAY_DIMENSION_EXPR_LIST • ARRAY_DIMENSION_EXPR
+   92 LEFT_VAL_EXPR: IDENT ARRAY_DIMENSION_EXPR_LIST •
+
+    LBRACKET  shift, and go to state 53
+
+    $default  reduce using rule 92 (LEFT_VAL_EXPR)
+
+    ARRAY_DIMENSION_EXPR  go to state 97
+
+
+State 56
+
+   28 IF_STMT: IF LPAREN • EXPR RPAREN STMT
+   29        | IF LPAREN • EXPR RPAREN STMT ELSE STMT
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 98
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 57
+
+   26 FOR_STMT: FOR LPAREN • VAR_DECLARATION SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+   27         | FOR LPAREN • EXPR SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    CONST        shift, and go to state 12
+    INT          shift, and go to state 13
+    FLOAT        shift, and go to state 14
+    VOID         shift, and go to state 15
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    VAR_DECLARATION   go to state 99
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 100
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 101
+    UNARY_OP          go to state 51
+
+
+State 58
+
+   30 WHILE_STMT: WHILE LPAREN • EXPR RPAREN STMT
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 102
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 59
+
+   16 CONTINUE_STMT: CONTINUE SEMICOLON •
+
+    $default  reduce using rule 16 (CONTINUE_STMT)
+
+
+State 60
+
+   33 BREAK_STMT: BREAK SEMICOLON •
+
+    $default  reduce using rule 33 (BREAK_STMT)
+
+
+State 61
+
+   31 RETURN_STMT: RETURN SEMICOLON •
+
+    $default  reduce using rule 31 (RETURN_STMT)
+
+
+State 62
+
+   32 RETURN_STMT: RETURN EXPR • SEMICOLON
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+
+    SEMICOLON  shift, and go to state 103
+    COMMA      shift, and go to state 72
+
+
+State 63
+
+   19 VAR_DECLARATION: CONST TYPE • VAR_DECLARATOR_LIST
+
+    IDENT  shift, and go to state 104
+
+    VAR_DECLARATOR       go to state 88
+    VAR_DECLARATOR_LIST  go to state 105
+    LEFT_VAL_EXPR        go to state 90
+
+
+State 64
+
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+   84 BASIC_EXPR: LPAREN EXPR • RPAREN
+
+    COMMA   shift, and go to state 72
+    RPAREN  shift, and go to state 106
+
+
+State 65
+
+   21 BLOCK_STMT: LBRACE RBRACE •
+
+    $default  reduce using rule 21 (BLOCK_STMT)
+
+
+State 66
+
+    3 STMT_LIST: STMT_LIST • STMT
+   22 BLOCK_STMT: LBRACE STMT_LIST • RBRACE
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    RBRACE         shift, and go to state 107
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    STMT              go to state 69
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 67
+
+    0 $accept: PROGRAM $end •
+
+    $default  accept
+
+
+State 68
+
+    1 PROGRAM: STMT_LIST END •
+
+    $default  reduce using rule 1 (PROGRAM)
+
+
+State 69
+
+    3 STMT_LIST: STMT_LIST STMT •
+
+    $default  reduce using rule 3 (STMT_LIST)
+
+
+State 70
+
+   20 VAR_DECL_STMT: VAR_DECLARATION SEMICOLON •
+
+    $default  reduce using rule 20 (VAR_DECL_STMT)
+
+
+State 71
+
+   17 EXPR_STMT: EXPR SEMICOLON •
+
+    $default  reduce using rule 17 (EXPR_STMT)
+
+
+State 72
+
+   58 EXPR: EXPR COMMA • NOCOMMA_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 108
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 73
+
+   62 LOGICAL_OR_EXPR: LOGICAL_OR_EXPR LOGICAL_OR • LOGICAL_AND_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    LOGICAL_AND_EXPR  go to state 109
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 92
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 74
+
+   64 LOGICAL_AND_EXPR: LOGICAL_AND_EXPR LOGICAL_AND • EQUALITY_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    EQUALITY_EXPR    go to state 110
+    RELATIONAL_EXPR  go to state 42
+    ADDSUB_EXPR      go to state 43
+    MULDIV_EXPR      go to state 44
+    UNARY_EXPR       go to state 45
+    BASIC_EXPR       go to state 46
+    FUNC_CALL_EXPR   go to state 47
+    LEFT_VAL_EXPR    go to state 92
+    LITERAL_EXPR     go to state 49
+    UNARY_OP         go to state 51
+
+
+State 75
+
+   66 EQUALITY_EXPR: EQUALITY_EXPR EQ • RELATIONAL_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    RELATIONAL_EXPR  go to state 111
+    ADDSUB_EXPR      go to state 43
+    MULDIV_EXPR      go to state 44
+    UNARY_EXPR       go to state 45
+    BASIC_EXPR       go to state 46
+    FUNC_CALL_EXPR   go to state 47
+    LEFT_VAL_EXPR    go to state 92
+    LITERAL_EXPR     go to state 49
+    UNARY_OP         go to state 51
+
+
+State 76
+
+   67 EQUALITY_EXPR: EQUALITY_EXPR NE • RELATIONAL_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    RELATIONAL_EXPR  go to state 112
+    ADDSUB_EXPR      go to state 43
+    MULDIV_EXPR      go to state 44
+    UNARY_EXPR       go to state 45
+    BASIC_EXPR       go to state 46
+    FUNC_CALL_EXPR   go to state 47
+    LEFT_VAL_EXPR    go to state 92
+    LITERAL_EXPR     go to state 49
+    UNARY_OP         go to state 51
+
+
+State 77
+
+   69 RELATIONAL_EXPR: RELATIONAL_EXPR LT • ADDSUB_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ADDSUB_EXPR     go to state 113
+    MULDIV_EXPR     go to state 44
+    UNARY_EXPR      go to state 45
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 78
+
+   71 RELATIONAL_EXPR: RELATIONAL_EXPR GT • ADDSUB_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ADDSUB_EXPR     go to state 114
+    MULDIV_EXPR     go to state 44
+    UNARY_EXPR      go to state 45
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 79
+
+   70 RELATIONAL_EXPR: RELATIONAL_EXPR LE • ADDSUB_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ADDSUB_EXPR     go to state 115
+    MULDIV_EXPR     go to state 44
+    UNARY_EXPR      go to state 45
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 80
+
+   72 RELATIONAL_EXPR: RELATIONAL_EXPR GE • ADDSUB_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ADDSUB_EXPR     go to state 116
+    MULDIV_EXPR     go to state 44
+    UNARY_EXPR      go to state 45
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 81
+
+   74 ADDSUB_EXPR: ADDSUB_EXPR PLUS • MULDIV_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    MULDIV_EXPR     go to state 117
+    UNARY_EXPR      go to state 45
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 82
+
+   75 ADDSUB_EXPR: ADDSUB_EXPR MINUS • MULDIV_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    MULDIV_EXPR     go to state 118
+    UNARY_EXPR      go to state 45
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 83
+
+   77 MULDIV_EXPR: MULDIV_EXPR STAR • UNARY_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    UNARY_EXPR      go to state 119
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 84
+
+   78 MULDIV_EXPR: MULDIV_EXPR SLASH • UNARY_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    UNARY_EXPR      go to state 120
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 85
+
+   79 MULDIV_EXPR: MULDIV_EXPR PERCENT • UNARY_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    UNARY_EXPR      go to state 121
+    BASIC_EXPR      go to state 46
+    FUNC_CALL_EXPR  go to state 47
+    LEFT_VAL_EXPR   go to state 92
+    LITERAL_EXPR    go to state 49
+    UNARY_OP        go to state 51
+
+
+State 86
+
+   54 ASSIGN_EXPR: LEFT_VAL_EXPR ASSIGN • NOCOMMA_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 122
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 87
+
+   25 FUNC_DECL_STMT: TYPE IDENT • LPAREN PARAM_DECLARATOR_LIST RPAREN FUNC_BODY
+   43 VAR_DECLARATOR: IDENT • LBRACKET RBRACKET
+   44               | IDENT • LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST
+   45               | IDENT • LBRACKET RBRACKET ASSIGN INITIALIZER
+   46               | IDENT • LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST ASSIGN INITIALIZER
+   91 LEFT_VAL_EXPR: IDENT •
+   92              | IDENT • ARRAY_DIMENSION_EXPR_LIST
+
+    LPAREN    shift, and go to state 123
+    LBRACKET  shift, and go to state 124
+
+    $default  reduce using rule 91 (LEFT_VAL_EXPR)
+
+    ARRAY_DIMENSION_EXPR       go to state 54
+    ARRAY_DIMENSION_EXPR_LIST  go to state 55
+
+
+State 88
+
+   47 VAR_DECLARATOR_LIST: VAR_DECLARATOR •
+
+    $default  reduce using rule 47 (VAR_DECLARATOR_LIST)
+
+
+State 89
+
+   18 VAR_DECLARATION: TYPE VAR_DECLARATOR_LIST •
+   48 VAR_DECLARATOR_LIST: VAR_DECLARATOR_LIST • COMMA VAR_DECLARATOR
+
+    COMMA  shift, and go to state 125
+
+    $default  reduce using rule 18 (VAR_DECLARATION)
+
+
+State 90
+
+   41 VAR_DECLARATOR: LEFT_VAL_EXPR •
+   42               | LEFT_VAL_EXPR • ASSIGN INITIALIZER
+
+    ASSIGN  shift, and go to state 126
+
+    $default  reduce using rule 41 (VAR_DECLARATOR)
+
+
+State 91
+
+   81 UNARY_EXPR: UNARY_OP UNARY_EXPR •
+
+    $default  reduce using rule 81 (UNARY_EXPR)
+
+
+State 92
+
+   83 BASIC_EXPR: LEFT_VAL_EXPR •
+
+    $default  reduce using rule 83 (BASIC_EXPR)
+
+
+State 93
+
+   86 FUNC_CALL_EXPR: IDENT LPAREN RPAREN •
+
+    $default  reduce using rule 86 (FUNC_CALL_EXPR)
+
+
+State 94
+
+   56 EXPR_LIST: EXPR_LIST • COMMA NOCOMMA_EXPR
+   87 FUNC_CALL_EXPR: IDENT LPAREN EXPR_LIST • RPAREN
+
+    COMMA   shift, and go to state 127
+    RPAREN  shift, and go to state 128
+
+
+State 95
+
+   55 EXPR_LIST: NOCOMMA_EXPR •
+
+    $default  reduce using rule 55 (EXPR_LIST)
+
+
+State 96
+
+   88 ARRAY_DIMENSION_EXPR: LBRACKET NOCOMMA_EXPR • RBRACKET
+
+    RBRACKET  shift, and go to state 129
+
+
+State 97
+
+   90 ARRAY_DIMENSION_EXPR_LIST: ARRAY_DIMENSION_EXPR_LIST ARRAY_DIMENSION_EXPR •
+
+    $default  reduce using rule 90 (ARRAY_DIMENSION_EXPR_LIST)
+
+
+State 98
+
+   28 IF_STMT: IF LPAREN EXPR • RPAREN STMT
+   29        | IF LPAREN EXPR • RPAREN STMT ELSE STMT
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+
+    COMMA   shift, and go to state 72
+    RPAREN  shift, and go to state 130
+
+
+State 99
+
+   26 FOR_STMT: FOR LPAREN VAR_DECLARATION • SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+
+    SEMICOLON  shift, and go to state 131
+
+
+State 100
+
+   27 FOR_STMT: FOR LPAREN EXPR • SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+
+    SEMICOLON  shift, and go to state 132
+    COMMA      shift, and go to state 72
+
+
+State 101
+
+   18 VAR_DECLARATION: TYPE • VAR_DECLARATOR_LIST
+
+    IDENT  shift, and go to state 104
+
+    VAR_DECLARATOR       go to state 88
+    VAR_DECLARATOR_LIST  go to state 89
+    LEFT_VAL_EXPR        go to state 90
+
+
+State 102
+
+   30 WHILE_STMT: WHILE LPAREN EXPR • RPAREN STMT
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+
+    COMMA   shift, and go to state 72
+    RPAREN  shift, and go to state 133
+
+
+State 103
+
+   32 RETURN_STMT: RETURN EXPR SEMICOLON •
+
+    $default  reduce using rule 32 (RETURN_STMT)
+
+
+State 104
+
+   43 VAR_DECLARATOR: IDENT • LBRACKET RBRACKET
+   44               | IDENT • LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST
+   45               | IDENT • LBRACKET RBRACKET ASSIGN INITIALIZER
+   46               | IDENT • LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST ASSIGN INITIALIZER
+   91 LEFT_VAL_EXPR: IDENT •
+   92              | IDENT • ARRAY_DIMENSION_EXPR_LIST
+
+    LBRACKET  shift, and go to state 124
+
+    $default  reduce using rule 91 (LEFT_VAL_EXPR)
+
+    ARRAY_DIMENSION_EXPR       go to state 54
+    ARRAY_DIMENSION_EXPR_LIST  go to state 55
+
+
+State 105
+
+   19 VAR_DECLARATION: CONST TYPE VAR_DECLARATOR_LIST •
+   48 VAR_DECLARATOR_LIST: VAR_DECLARATOR_LIST • COMMA VAR_DECLARATOR
+
+    COMMA  shift, and go to state 125
+
+    $default  reduce using rule 19 (VAR_DECLARATION)
+
+
+State 106
+
+   84 BASIC_EXPR: LPAREN EXPR RPAREN •
+
+    $default  reduce using rule 84 (BASIC_EXPR)
+
+
+State 107
+
+   22 BLOCK_STMT: LBRACE STMT_LIST RBRACE •
+
+    $default  reduce using rule 22 (BLOCK_STMT)
+
+
+State 108
+
+   58 EXPR: EXPR COMMA NOCOMMA_EXPR •
+
+    $default  reduce using rule 58 (EXPR)
+
+
+State 109
+
+   62 LOGICAL_OR_EXPR: LOGICAL_OR_EXPR LOGICAL_OR LOGICAL_AND_EXPR •
+   64 LOGICAL_AND_EXPR: LOGICAL_AND_EXPR • LOGICAL_AND EQUALITY_EXPR
+
+    LOGICAL_AND  shift, and go to state 74
+
+    $default  reduce using rule 62 (LOGICAL_OR_EXPR)
+
+
+State 110
+
+   64 LOGICAL_AND_EXPR: LOGICAL_AND_EXPR LOGICAL_AND EQUALITY_EXPR •
+   66 EQUALITY_EXPR: EQUALITY_EXPR • EQ RELATIONAL_EXPR
+   67              | EQUALITY_EXPR • NE RELATIONAL_EXPR
+
+    EQ  shift, and go to state 75
+    NE  shift, and go to state 76
+
+    $default  reduce using rule 64 (LOGICAL_AND_EXPR)
+
+
+State 111
+
+   66 EQUALITY_EXPR: EQUALITY_EXPR EQ RELATIONAL_EXPR •
+   69 RELATIONAL_EXPR: RELATIONAL_EXPR • LT ADDSUB_EXPR
+   70                | RELATIONAL_EXPR • LE ADDSUB_EXPR
+   71                | RELATIONAL_EXPR • GT ADDSUB_EXPR
+   72                | RELATIONAL_EXPR • GE ADDSUB_EXPR
+
+    LT  shift, and go to state 77
+    GT  shift, and go to state 78
+    LE  shift, and go to state 79
+    GE  shift, and go to state 80
+
+    $default  reduce using rule 66 (EQUALITY_EXPR)
+
+
+State 112
+
+   67 EQUALITY_EXPR: EQUALITY_EXPR NE RELATIONAL_EXPR •
+   69 RELATIONAL_EXPR: RELATIONAL_EXPR • LT ADDSUB_EXPR
+   70                | RELATIONAL_EXPR • LE ADDSUB_EXPR
+   71                | RELATIONAL_EXPR • GT ADDSUB_EXPR
+   72                | RELATIONAL_EXPR • GE ADDSUB_EXPR
+
+    LT  shift, and go to state 77
+    GT  shift, and go to state 78
+    LE  shift, and go to state 79
+    GE  shift, and go to state 80
+
+    $default  reduce using rule 67 (EQUALITY_EXPR)
+
+
+State 113
+
+   69 RELATIONAL_EXPR: RELATIONAL_EXPR LT ADDSUB_EXPR •
+   74 ADDSUB_EXPR: ADDSUB_EXPR • PLUS MULDIV_EXPR
+   75            | ADDSUB_EXPR • MINUS MULDIV_EXPR
+
+    PLUS   shift, and go to state 81
+    MINUS  shift, and go to state 82
+
+    $default  reduce using rule 69 (RELATIONAL_EXPR)
+
+
+State 114
+
+   71 RELATIONAL_EXPR: RELATIONAL_EXPR GT ADDSUB_EXPR •
+   74 ADDSUB_EXPR: ADDSUB_EXPR • PLUS MULDIV_EXPR
+   75            | ADDSUB_EXPR • MINUS MULDIV_EXPR
+
+    PLUS   shift, and go to state 81
+    MINUS  shift, and go to state 82
+
+    $default  reduce using rule 71 (RELATIONAL_EXPR)
+
+
+State 115
+
+   70 RELATIONAL_EXPR: RELATIONAL_EXPR LE ADDSUB_EXPR •
+   74 ADDSUB_EXPR: ADDSUB_EXPR • PLUS MULDIV_EXPR
+   75            | ADDSUB_EXPR • MINUS MULDIV_EXPR
+
+    PLUS   shift, and go to state 81
+    MINUS  shift, and go to state 82
+
+    $default  reduce using rule 70 (RELATIONAL_EXPR)
+
+
+State 116
+
+   72 RELATIONAL_EXPR: RELATIONAL_EXPR GE ADDSUB_EXPR •
+   74 ADDSUB_EXPR: ADDSUB_EXPR • PLUS MULDIV_EXPR
+   75            | ADDSUB_EXPR • MINUS MULDIV_EXPR
+
+    PLUS   shift, and go to state 81
+    MINUS  shift, and go to state 82
+
+    $default  reduce using rule 72 (RELATIONAL_EXPR)
+
+
+State 117
+
+   74 ADDSUB_EXPR: ADDSUB_EXPR PLUS MULDIV_EXPR •
+   77 MULDIV_EXPR: MULDIV_EXPR • STAR UNARY_EXPR
+   78            | MULDIV_EXPR • SLASH UNARY_EXPR
+   79            | MULDIV_EXPR • PERCENT UNARY_EXPR
+
+    STAR     shift, and go to state 83
+    SLASH    shift, and go to state 84
+    PERCENT  shift, and go to state 85
+
+    $default  reduce using rule 74 (ADDSUB_EXPR)
+
+
+State 118
+
+   75 ADDSUB_EXPR: ADDSUB_EXPR MINUS MULDIV_EXPR •
+   77 MULDIV_EXPR: MULDIV_EXPR • STAR UNARY_EXPR
+   78            | MULDIV_EXPR • SLASH UNARY_EXPR
+   79            | MULDIV_EXPR • PERCENT UNARY_EXPR
+
+    STAR     shift, and go to state 83
+    SLASH    shift, and go to state 84
+    PERCENT  shift, and go to state 85
+
+    $default  reduce using rule 75 (ADDSUB_EXPR)
+
+
+State 119
+
+   77 MULDIV_EXPR: MULDIV_EXPR STAR UNARY_EXPR •
+
+    $default  reduce using rule 77 (MULDIV_EXPR)
+
+
+State 120
+
+   78 MULDIV_EXPR: MULDIV_EXPR SLASH UNARY_EXPR •
+
+    $default  reduce using rule 78 (MULDIV_EXPR)
+
+
+State 121
+
+   79 MULDIV_EXPR: MULDIV_EXPR PERCENT UNARY_EXPR •
+
+    $default  reduce using rule 79 (MULDIV_EXPR)
+
+
+State 122
+
+   54 ASSIGN_EXPR: LEFT_VAL_EXPR ASSIGN NOCOMMA_EXPR •
+
+    $default  reduce using rule 54 (ASSIGN_EXPR)
+
+
+State 123
+
+   25 FUNC_DECL_STMT: TYPE IDENT LPAREN • PARAM_DECLARATOR_LIST RPAREN FUNC_BODY
+
+    INT    shift, and go to state 13
+    FLOAT  shift, and go to state 14
+    VOID   shift, and go to state 15
+
+    $default  reduce using rule 38 (PARAM_DECLARATOR_LIST)
+
+    PARAM_DECLARATOR       go to state 134
+    PARAM_DECLARATOR_LIST  go to state 135
+    TYPE                   go to state 136
+
+
+State 124
+
+   43 VAR_DECLARATOR: IDENT LBRACKET • RBRACKET
+   44               | IDENT LBRACKET • RBRACKET ARRAY_DIMENSION_EXPR_LIST
+   45               | IDENT LBRACKET • RBRACKET ASSIGN INITIALIZER
+   46               | IDENT LBRACKET • RBRACKET ARRAY_DIMENSION_EXPR_LIST ASSIGN INITIALIZER
+   88 ARRAY_DIMENSION_EXPR: LBRACKET • NOCOMMA_EXPR RBRACKET
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    RBRACKET     shift, and go to state 137
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 96
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 125
+
+   48 VAR_DECLARATOR_LIST: VAR_DECLARATOR_LIST COMMA • VAR_DECLARATOR
+
+    IDENT  shift, and go to state 104
+
+    VAR_DECLARATOR  go to state 138
+    LEFT_VAL_EXPR   go to state 90
+
+
+State 126
+
+   42 VAR_DECLARATOR: LEFT_VAL_EXPR ASSIGN • INITIALIZER
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    LBRACE       shift, and go to state 139
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    INITIALIZER       go to state 140
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 141
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 127
+
+   56 EXPR_LIST: EXPR_LIST COMMA • NOCOMMA_EXPR
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 142
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 128
+
+   87 FUNC_CALL_EXPR: IDENT LPAREN EXPR_LIST RPAREN •
+
+    $default  reduce using rule 87 (FUNC_CALL_EXPR)
+
+
+State 129
+
+   88 ARRAY_DIMENSION_EXPR: LBRACKET NOCOMMA_EXPR RBRACKET •
+
+    $default  reduce using rule 88 (ARRAY_DIMENSION_EXPR)
+
+
+State 130
+
+   28 IF_STMT: IF LPAREN EXPR RPAREN • STMT
+   29        | IF LPAREN EXPR RPAREN • STMT ELSE STMT
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    STMT              go to state 143
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 131
+
+   26 FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON • EXPR SEMICOLON EXPR RPAREN STMT
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 144
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 132
+
+   27 FOR_STMT: FOR LPAREN EXPR SEMICOLON • EXPR SEMICOLON EXPR RPAREN STMT
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 145
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 133
+
+   30 WHILE_STMT: WHILE LPAREN EXPR RPAREN • STMT
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    STMT              go to state 146
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 134
+
+   39 PARAM_DECLARATOR_LIST: PARAM_DECLARATOR •
+
+    $default  reduce using rule 39 (PARAM_DECLARATOR_LIST)
+
+
+State 135
+
+   25 FUNC_DECL_STMT: TYPE IDENT LPAREN PARAM_DECLARATOR_LIST • RPAREN FUNC_BODY
+   40 PARAM_DECLARATOR_LIST: PARAM_DECLARATOR_LIST • COMMA PARAM_DECLARATOR
+
+    COMMA   shift, and go to state 147
+    RPAREN  shift, and go to state 148
+
+
+State 136
+
+   34 PARAM_DECLARATOR: TYPE • IDENT
+   35                 | TYPE • IDENT LBRACKET RBRACKET
+   36                 | TYPE • IDENT ARRAY_DIMENSION_EXPR_LIST
+   37                 | TYPE • IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST
+
+    IDENT  shift, and go to state 149
+
+
+State 137
+
+   43 VAR_DECLARATOR: IDENT LBRACKET RBRACKET •
+   44               | IDENT LBRACKET RBRACKET • ARRAY_DIMENSION_EXPR_LIST
+   45               | IDENT LBRACKET RBRACKET • ASSIGN INITIALIZER
+   46               | IDENT LBRACKET RBRACKET • ARRAY_DIMENSION_EXPR_LIST ASSIGN INITIALIZER
+
+    LBRACKET  shift, and go to state 53
+    ASSIGN    shift, and go to state 150
+
+    $default  reduce using rule 43 (VAR_DECLARATOR)
+
+    ARRAY_DIMENSION_EXPR       go to state 54
+    ARRAY_DIMENSION_EXPR_LIST  go to state 151
+
+
+State 138
+
+   48 VAR_DECLARATOR_LIST: VAR_DECLARATOR_LIST COMMA VAR_DECLARATOR •
+
+    $default  reduce using rule 48 (VAR_DECLARATOR_LIST)
+
+
+State 139
+
+   50 INITIALIZER: LBRACE • RBRACE
+   51            | LBRACE • INITIALIZER_LIST RBRACE
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    LBRACE       shift, and go to state 139
+    RBRACE       shift, and go to state 152
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    INITIALIZER       go to state 153
+    INITIALIZER_LIST  go to state 154
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 141
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 140
+
+   42 VAR_DECLARATOR: LEFT_VAL_EXPR ASSIGN INITIALIZER •
+
+    $default  reduce using rule 42 (VAR_DECLARATOR)
+
+
+State 141
+
+   49 INITIALIZER: NOCOMMA_EXPR •
+
+    $default  reduce using rule 49 (INITIALIZER)
+
+
+State 142
+
+   56 EXPR_LIST: EXPR_LIST COMMA NOCOMMA_EXPR •
+
+    $default  reduce using rule 56 (EXPR_LIST)
+
+
+State 143
+
+   28 IF_STMT: IF LPAREN EXPR RPAREN STMT •
+   29        | IF LPAREN EXPR RPAREN STMT • ELSE STMT
+
+    ELSE  shift, and go to state 155
+
+    $default  reduce using rule 28 (IF_STMT)
+
+
+State 144
+
+   26 FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON EXPR • SEMICOLON EXPR RPAREN STMT
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+
+    SEMICOLON  shift, and go to state 156
+    COMMA      shift, and go to state 72
+
+
+State 145
+
+   27 FOR_STMT: FOR LPAREN EXPR SEMICOLON EXPR • SEMICOLON EXPR RPAREN STMT
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+
+    SEMICOLON  shift, and go to state 157
+    COMMA      shift, and go to state 72
+
+
+State 146
+
+   30 WHILE_STMT: WHILE LPAREN EXPR RPAREN STMT •
+
+    $default  reduce using rule 30 (WHILE_STMT)
+
+
+State 147
+
+   40 PARAM_DECLARATOR_LIST: PARAM_DECLARATOR_LIST COMMA • PARAM_DECLARATOR
+
+    INT    shift, and go to state 13
+    FLOAT  shift, and go to state 14
+    VOID   shift, and go to state 15
+
+    PARAM_DECLARATOR  go to state 158
+    TYPE              go to state 136
+
+
+State 148
+
+   25 FUNC_DECL_STMT: TYPE IDENT LPAREN PARAM_DECLARATOR_LIST RPAREN • FUNC_BODY
+
+    LBRACE  shift, and go to state 159
+
+    FUNC_BODY  go to state 160
+
+
+State 149
+
+   34 PARAM_DECLARATOR: TYPE IDENT •
+   35                 | TYPE IDENT • LBRACKET RBRACKET
+   36                 | TYPE IDENT • ARRAY_DIMENSION_EXPR_LIST
+   37                 | TYPE IDENT • LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST
+
+    LBRACKET  shift, and go to state 161
+
+    $default  reduce using rule 34 (PARAM_DECLARATOR)
+
+    ARRAY_DIMENSION_EXPR       go to state 54
+    ARRAY_DIMENSION_EXPR_LIST  go to state 162
+
+
+State 150
+
+   45 VAR_DECLARATOR: IDENT LBRACKET RBRACKET ASSIGN • INITIALIZER
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    LBRACE       shift, and go to state 139
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    INITIALIZER       go to state 163
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 141
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 151
+
+   44 VAR_DECLARATOR: IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST •
+   46               | IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST • ASSIGN INITIALIZER
+   90 ARRAY_DIMENSION_EXPR_LIST: ARRAY_DIMENSION_EXPR_LIST • ARRAY_DIMENSION_EXPR
+
+    LBRACKET  shift, and go to state 53
+    ASSIGN    shift, and go to state 164
+
+    $default  reduce using rule 44 (VAR_DECLARATOR)
+
+    ARRAY_DIMENSION_EXPR  go to state 97
+
+
+State 152
+
+   50 INITIALIZER: LBRACE RBRACE •
+
+    $default  reduce using rule 50 (INITIALIZER)
+
+
+State 153
+
+   52 INITIALIZER_LIST: INITIALIZER •
+
+    $default  reduce using rule 52 (INITIALIZER_LIST)
+
+
+State 154
+
+   51 INITIALIZER: LBRACE INITIALIZER_LIST • RBRACE
+   53 INITIALIZER_LIST: INITIALIZER_LIST • COMMA INITIALIZER
+
+    COMMA   shift, and go to state 165
+    RBRACE  shift, and go to state 166
+
+
+State 155
+
+   29 IF_STMT: IF LPAREN EXPR RPAREN STMT ELSE • STMT
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    STMT              go to state 167
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 156
+
+   26 FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON EXPR SEMICOLON • EXPR RPAREN STMT
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 168
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 157
+
+   27 FOR_STMT: FOR LPAREN EXPR SEMICOLON EXPR SEMICOLON • EXPR RPAREN STMT
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 169
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 158
+
+   40 PARAM_DECLARATOR_LIST: PARAM_DECLARATOR_LIST COMMA PARAM_DECLARATOR •
+
+    $default  reduce using rule 40 (PARAM_DECLARATOR_LIST)
+
+
+State 159
+
+   23 FUNC_BODY: LBRACE • RBRACE
+   24          | LBRACE • STMT_LIST RBRACE
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    RBRACE         shift, and go to state 170
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    STMT_LIST         go to state 171
+    STMT              go to state 24
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 160
+
+   25 FUNC_DECL_STMT: TYPE IDENT LPAREN PARAM_DECLARATOR_LIST RPAREN FUNC_BODY •
+
+    $default  reduce using rule 25 (FUNC_DECL_STMT)
+
+
+State 161
+
+   35 PARAM_DECLARATOR: TYPE IDENT LBRACKET • RBRACKET
+   37                 | TYPE IDENT LBRACKET • RBRACKET ARRAY_DIMENSION_EXPR_LIST
+   88 ARRAY_DIMENSION_EXPR: LBRACKET • NOCOMMA_EXPR RBRACKET
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    RBRACKET     shift, and go to state 172
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 96
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 162
+
+   36 PARAM_DECLARATOR: TYPE IDENT ARRAY_DIMENSION_EXPR_LIST •
+   90 ARRAY_DIMENSION_EXPR_LIST: ARRAY_DIMENSION_EXPR_LIST • ARRAY_DIMENSION_EXPR
+
+    LBRACKET  shift, and go to state 53
+
+    $default  reduce using rule 36 (PARAM_DECLARATOR)
+
+    ARRAY_DIMENSION_EXPR  go to state 97
+
+
+State 163
+
+   45 VAR_DECLARATOR: IDENT LBRACKET RBRACKET ASSIGN INITIALIZER •
+
+    $default  reduce using rule 45 (VAR_DECLARATOR)
+
+
+State 164
+
+   46 VAR_DECLARATOR: IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST ASSIGN • INITIALIZER
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    LBRACE       shift, and go to state 139
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    INITIALIZER       go to state 173
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 141
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 165
+
+   53 INITIALIZER_LIST: INITIALIZER_LIST COMMA • INITIALIZER
+
+    INT_CONST    shift, and go to state 1
+    LL_CONST     shift, and go to state 2
+    FLOAT_CONST  shift, and go to state 3
+    IDENT        shift, and go to state 5
+    LPAREN       shift, and go to state 17
+    LBRACE       shift, and go to state 139
+    PLUS         shift, and go to state 19
+    MINUS        shift, and go to state 20
+    NOT          shift, and go to state 21
+
+    INITIALIZER       go to state 174
+    ASSIGN_EXPR       go to state 36
+    NOCOMMA_EXPR      go to state 141
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    UNARY_OP          go to state 51
+
+
+State 166
+
+   51 INITIALIZER: LBRACE INITIALIZER_LIST RBRACE •
+
+    $default  reduce using rule 51 (INITIALIZER)
+
+
+State 167
+
+   29 IF_STMT: IF LPAREN EXPR RPAREN STMT ELSE STMT •
+
+    $default  reduce using rule 29 (IF_STMT)
+
+
+State 168
+
+   26 FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON EXPR SEMICOLON EXPR • RPAREN STMT
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+
+    COMMA   shift, and go to state 72
+    RPAREN  shift, and go to state 175
+
+
+State 169
+
+   27 FOR_STMT: FOR LPAREN EXPR SEMICOLON EXPR SEMICOLON EXPR • RPAREN STMT
+   58 EXPR: EXPR • COMMA NOCOMMA_EXPR
+
+    COMMA   shift, and go to state 72
+    RPAREN  shift, and go to state 176
+
+
+State 170
+
+   23 FUNC_BODY: LBRACE RBRACE •
+
+    $default  reduce using rule 23 (FUNC_BODY)
+
+
+State 171
+
+    3 STMT_LIST: STMT_LIST • STMT
+   24 FUNC_BODY: LBRACE STMT_LIST • RBRACE
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    RBRACE         shift, and go to state 177
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    STMT              go to state 69
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 172
+
+   35 PARAM_DECLARATOR: TYPE IDENT LBRACKET RBRACKET •
+   37                 | TYPE IDENT LBRACKET RBRACKET • ARRAY_DIMENSION_EXPR_LIST
+
+    LBRACKET  shift, and go to state 53
+
+    $default  reduce using rule 35 (PARAM_DECLARATOR)
+
+    ARRAY_DIMENSION_EXPR       go to state 54
+    ARRAY_DIMENSION_EXPR_LIST  go to state 178
+
+
+State 173
+
+   46 VAR_DECLARATOR: IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST ASSIGN INITIALIZER •
+
+    $default  reduce using rule 46 (VAR_DECLARATOR)
+
+
+State 174
+
+   53 INITIALIZER_LIST: INITIALIZER_LIST COMMA INITIALIZER •
+
+    $default  reduce using rule 53 (INITIALIZER_LIST)
+
+
+State 175
+
+   26 FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON EXPR SEMICOLON EXPR RPAREN • STMT
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    STMT              go to state 179
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 176
+
+   27 FOR_STMT: FOR LPAREN EXPR SEMICOLON EXPR SEMICOLON EXPR RPAREN • STMT
+
+    INT_CONST      shift, and go to state 1
+    LL_CONST       shift, and go to state 2
+    FLOAT_CONST    shift, and go to state 3
+    SLASH_COMMENT  shift, and go to state 4
+    IDENT          shift, and go to state 5
+    IF             shift, and go to state 6
+    FOR            shift, and go to state 7
+    WHILE          shift, and go to state 8
+    CONTINUE       shift, and go to state 9
+    BREAK          shift, and go to state 10
+    RETURN         shift, and go to state 11
+    CONST          shift, and go to state 12
+    INT            shift, and go to state 13
+    FLOAT          shift, and go to state 14
+    VOID           shift, and go to state 15
+    SEMICOLON      shift, and go to state 16
+    LPAREN         shift, and go to state 17
+    LBRACE         shift, and go to state 18
+    PLUS           shift, and go to state 19
+    MINUS          shift, and go to state 20
+    NOT            shift, and go to state 21
+
+    STMT              go to state 180
+    CONTINUE_STMT     go to state 25
+    EXPR_STMT         go to state 26
+    VAR_DECLARATION   go to state 27
+    VAR_DECL_STMT     go to state 28
+    BLOCK_STMT        go to state 29
+    FUNC_DECL_STMT    go to state 30
+    FOR_STMT          go to state 31
+    IF_STMT           go to state 32
+    WHILE_STMT        go to state 33
+    RETURN_STMT       go to state 34
+    BREAK_STMT        go to state 35
+    ASSIGN_EXPR       go to state 36
+    EXPR              go to state 37
+    NOCOMMA_EXPR      go to state 38
+    LOGICAL_OR_EXPR   go to state 39
+    LOGICAL_AND_EXPR  go to state 40
+    EQUALITY_EXPR     go to state 41
+    RELATIONAL_EXPR   go to state 42
+    ADDSUB_EXPR       go to state 43
+    MULDIV_EXPR       go to state 44
+    UNARY_EXPR        go to state 45
+    BASIC_EXPR        go to state 46
+    FUNC_CALL_EXPR    go to state 47
+    LEFT_VAL_EXPR     go to state 48
+    LITERAL_EXPR      go to state 49
+    TYPE              go to state 50
+    UNARY_OP          go to state 51
+
+
+State 177
+
+   24 FUNC_BODY: LBRACE STMT_LIST RBRACE •
+
+    $default  reduce using rule 24 (FUNC_BODY)
+
+
+State 178
+
+   37 PARAM_DECLARATOR: TYPE IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST •
+   90 ARRAY_DIMENSION_EXPR_LIST: ARRAY_DIMENSION_EXPR_LIST • ARRAY_DIMENSION_EXPR
+
+    LBRACKET  shift, and go to state 53
+
+    $default  reduce using rule 37 (PARAM_DECLARATOR)
+
+    ARRAY_DIMENSION_EXPR  go to state 97
+
+
+State 179
+
+   26 FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT •
+
+    $default  reduce using rule 26 (FOR_STMT)
+
+
+State 180
+
+   27 FOR_STMT: FOR LPAREN EXPR SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT •
+
+    $default  reduce using rule 27 (FOR_STMT)

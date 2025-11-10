@@ -137,12 +137,9 @@
 
 //语法树匹配从这里开始
 PROGRAM:
-    STMT_LIST {
+    STMT_LIST END {
         $$ = new Root($1);
         parser.ast = $$;
-    }
-    | PROGRAM END {
-        YYACCEPT;
     }
     ;
 
@@ -364,16 +361,6 @@ VAR_DECLARATOR:
         dims->insert(dims->begin(), new LiteralExpr(-1, @2.begin.line, @2.begin.column));
         Entry* entry = Entry::getEntry($1);
         $$ = new VarDeclarator(new LeftValExpr(entry, dims, @1.begin.line, @1.begin.column), $6, @1.begin.line,
-            @1.begin.column);
-    }
-    | IDENT ARRAY_DIMENSION_EXPR_LIST {
-        Entry* entry = Entry::getEntry($1);
-        $$ = new VarDeclarator(new LeftValExpr(entry, $2, @1.begin.line, @1.begin.column), nullptr, @1.begin.line,
-            @1.begin.column);
-    }
-    | IDENT ARRAY_DIMENSION_EXPR_LIST ASSIGN INITIALIZER {
-        Entry* entry = Entry::getEntry($1);
-        $$ = new VarDeclarator(new LeftValExpr(entry, $2, @1.begin.line, @1.begin.column), $4, @1.begin.line,
             @1.begin.column);
     }
     ;
@@ -639,7 +626,6 @@ UNARY_OP:
     | NOT {
         $$ = Operator::NOT;
     }
-    ;
     ;
 
 %%
