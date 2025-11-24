@@ -3,6 +3,68 @@
 
 namespace ME
 {
+    Operand* ASTCodeGen::getLValAddress(FE::AST::LeftValExpr& node, Module* m)
+    {
+        (void)m;
+        if (!node.entry) return nullptr;
+
+        // 基址：局部 alloca 指针或全局变量指针
+        size_t  baseReg = name2reg.getReg(node.entry);
+        Operand* basePtr = nullptr;
+        if (baseReg == static_cast<size_t>(-1))
+        {
+            basePtr = getGlobalOperand(node.entry->getName());
+        }
+        else
+        {
+            basePtr = getRegOperand(baseReg);
+        }
+
+        // 无下标：直接返回基址（标量或数组首地址）
+        if (!node.indices || node.indices->empty()) return basePtr;
+
+        // 有下标：使用 VarAttr 的 arrayDims 生成 GEP
+        std::vector<int>      dims;
+        std::vector<Operand*> idxs;
+
+        if (baseReg != static_cast<size_t>(-1))
+        {
+            auto it = reg2attr.find(baseReg);
+            if (it != reg2attr.end()) dims = it->second.arrayDims;
+        }
+        if (dims.empty())
+        {
+            auto it = glbSymbols.find(node.entry);
+            if (it != glbSymbols.end()) dims = it->second.arrayDims;
+        }
+
+        if (!node.indices) return basePtr;
+        for (auto* idxExpr : *node.indices)
+        {
+            if (!idxExpr) continue;
+            apply(*this, *idxExpr, m);
+            size_t idxReg = getMaxReg();
+            idxs.push_back(getRegOperand(idxReg));
+        }
+
+        size_t resReg = getNewRegId();
+        DataType elemTy = DataType::I32;
+        if (node.attr.val.value.type)
+        {
+            switch (node.attr.val.value.type->getBaseType())
+            {
+                case FE::AST::Type_t::INT:
+                case FE::AST::Type_t::LL: elemTy = DataType::I32; break;
+                case FE::AST::Type_t::FLOAT: elemTy = DataType::F32; break;
+                default: elemTy = DataType::I32; break;
+            }
+        }
+
+        auto* gep = createGEP_I32Inst(elemTy, basePtr, dims, idxs, resReg);
+        insert(gep);
+        return getRegOperand(resReg);
+    }
+
     void ASTCodeGen::libFuncRegister(Module* m)
     {
         auto& decls = m->funcDecls;
@@ -50,10 +112,39 @@ namespace ME
 
     void ASTCodeGen::handleGlobalVarDecl(FE::AST::VarDeclStmt* decls, Module* m)
     {
-        // TODO(Lab 3-2): 生成全局变量声明 IR（支持标量与数组的初值）
-        (void)decls;
-        (void)m;
-        TODO("Lab3-2: Implement global var declaration IR generation");
+        if (!decls || !decls->decl) return;
+
+        auto* varDecl = decls->decl;
+        for (auto* declarator : *(varDecl->decls))
+        {
+            auto* lval = dynamic_cast<FE::AST::LeftValExpr*>(declarator->lval);
+            if (!lval || !lval->entry) continue;
+
+            auto* entry = lval->entry;
+            auto  it    = glbSymbols.find(entry);
+            if (it == glbSymbols.end()) continue;
+
+            const auto& attr  = it->second;
+            FE::AST::Type* at = attr.type;
+            if (!at) continue;
+
+            DataType dt;
+            switch (at->getBaseType())
+            {
+                case FE::AST::Type_t::INT:
+                case FE::AST::Type_t::LL: dt = DataType::I32; break;
+                case FE::AST::Type_t::FLOAT: dt = DataType::F32; break;
+                default: dt = DataType::I32; break;
+            }
+
+            GlbVarDeclInst* inst = nullptr;
+            if (!attr.initList.empty())
+                inst = new GlbVarDeclInst(dt, entry->getName(), attr);
+            else
+                inst = new GlbVarDeclInst(dt, entry->getName(), nullptr);
+
+            m->globalVars.emplace_back(inst);
+        }
     }
 
     void ASTCodeGen::visit(FE::AST::Root& node, Module* m)
@@ -61,11 +152,22 @@ namespace ME
         // 示例：注册库函数
         libFuncRegister(m);
 
-        // TODO(Lab 3-2): 生成模块级 IR
-        // 处理顶层语句：全局变量声明、函数定义等
-        (void)node;
-        (void)m;
-        TODO("Lab3-2: Implement Root IR generation");
+        auto* stmts = node.getStmts();
+        if (!stmts) return;
+
+        for (auto* stmt : *stmts)
+        {
+            if (!stmt) continue;
+
+            if (auto* varDeclStmt = dynamic_cast<FE::AST::VarDeclStmt*>(stmt))
+            {
+                handleGlobalVarDecl(varDeclStmt, m);
+            }
+            else if (auto* funcDecl = dynamic_cast<FE::AST::FuncDeclStmt*>(stmt))
+            {
+                apply(*this, *funcDecl, m);
+            }
+        }
     }
 
     LoadInst* ASTCodeGen::createLoadInst(DataType t, Operand* ptr, size_t resReg)

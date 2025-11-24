@@ -149,6 +149,8 @@ namespace ME
         void handleLogicalAnd(FE::AST::BinaryExpr& node, FE::AST::ExprNode& lhs, FE::AST::ExprNode& rhs, Module* m);
         void handleLogicalOr(FE::AST::BinaryExpr& node, FE::AST::ExprNode& lhs, FE::AST::ExprNode& rhs, Module* m);
 
+        Operand* getLValAddress(FE::AST::LeftValExpr& node, Module* m);
+
       private:
         void libFuncRegister(Module* m);
         void handleGlobalVarDecl(FE::AST::VarDeclStmt* decls, Module* m);
