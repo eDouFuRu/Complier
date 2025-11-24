@@ -184,8 +184,18 @@ namespace ME
         if (node.cond)
         {
             apply(*this, *node.cond, m);
-            // 假定条件表达式已返回 i1，直接用作分支条件
             size_t condReg = getMaxReg();
+
+            // 若条件不是 i1，统一转成 (cond != 0) 作为 i1
+            auto*  t  = node.cond->attr.val.value.type;
+            bool   isBool = (t && t->getBaseType() == FE::AST::Type_t::BOOL);
+            if (!isBool)
+            {
+                size_t boolReg = getNewRegId();
+                insert(createIcmpInst_ImmeRight(ICmpOp::NE, condReg, 0, boolReg));
+                condReg = boolReg;
+            }
+
             insert(createBranchInst(condReg, bodyBlock->blockId, endBlock->blockId));
         }
         else
@@ -217,8 +227,17 @@ namespace ME
         if (node.cond)
         {
             apply(*this, *node.cond, m);
-            // 假定条件表达式已返回 i1，直接用作分支条件
             size_t condReg = getMaxReg();
+
+            auto* t      = node.cond->attr.val.value.type;
+            bool  isBool = (t && t->getBaseType() == FE::AST::Type_t::BOOL);
+            if (!isBool)
+            {
+                size_t boolReg = getNewRegId();
+                insert(createIcmpInst_ImmeRight(ICmpOp::NE, condReg, 0, boolReg));
+                condReg = boolReg;
+            }
+
             insert(createBranchInst(condReg, thenBlock->blockId,
                                     (node.elseStmt ? elseBlock->blockId : endBlock->blockId)));
         }
@@ -277,6 +296,16 @@ namespace ME
         {
             apply(*this, *node.cond, m);
             size_t condReg = getMaxReg();
+
+            auto* t      = node.cond->attr.val.value.type;
+            bool  isBool = (t && t->getBaseType() == FE::AST::Type_t::BOOL);
+            if (!isBool)
+            {
+                size_t boolReg = getNewRegId();
+                insert(createIcmpInst_ImmeRight(ICmpOp::NE, condReg, 0, boolReg));
+                condReg = boolReg;
+            }
+
             insert(createBranchInst(condReg, bodyBlock->blockId, endBlock->blockId));
         }
         else

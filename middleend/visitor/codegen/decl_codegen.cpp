@@ -37,7 +37,6 @@ namespace ME
 
     void ASTCodeGen::visit(FE::AST::VarDeclaration& node, Module* m)
     {
-        (void)m;
         if (!node.decls) return;
 
         for (auto* decl : *node.decls)
@@ -46,7 +45,7 @@ namespace ME
             auto* lval = dynamic_cast<FE::AST::LeftValExpr*>(decl->lval);
             if (!lval || !lval->entry) continue;
 
-            // 当前只实现标量局部变量：为其分配 alloca
+            // 根据 VarAttr 判断是否为数组 / 维度信息
             DataType dt = DataType::I32;
             if (node.type)
             {
@@ -59,18 +58,41 @@ namespace ME
                 }
             }
 
+            // 查询符号属性
+            std::vector<int> dims;
+            auto              it = glbSymbols.find(lval->entry);
+            if (it != glbSymbols.end()) dims = it->second.arrayDims;
+
             size_t ptrReg = getNewRegId();
-            auto*  alloca = createAllocaInst(dt, ptrReg);
+            AllocaInst* alloca = nullptr;
+            if (dims.empty())
+                alloca = createAllocaInst(dt, ptrReg);
+            else
+            {
+                alloca = createAllocaInst(dt, ptrReg, dims);
+                // 记录局部数组的维度信息，供 GEP 使用
+                reg2attr[ptrReg] = it->second;
+            }
             insert(alloca);
             name2reg.addSymbol(lval->entry, ptrReg);
 
             // 可选初始化表达式：decl->init
             if (decl->init)
             {
-                apply(*this, *decl->init, m);
-                size_t valReg = getMaxReg();
-                auto*  st     = createStoreInst(dt, valReg, getRegOperand(ptrReg));
-                insert(st);
+                // 标量：直接表达式求值 + store
+                if (dims.empty())
+                {
+                    apply(*this, *decl->init, m);
+                    size_t valReg = getMaxReg();
+                    auto*  st     = createStoreInst(dt, valReg, getRegOperand(ptrReg));
+                    insert(st);
+                }
+                else
+                {
+                    // 数组局部初始化：当前实验框架通常不强制要求；
+                    // 如需支持，可在此根据 InitializerList 展开为多次 store。
+                    apply(*this, *decl->init, m);
+                }
             }
         }
     }

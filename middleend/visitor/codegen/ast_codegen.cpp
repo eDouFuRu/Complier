@@ -138,10 +138,44 @@ namespace ME
             }
 
             GlbVarDeclInst* inst = nullptr;
-            if (!attr.initList.empty())
-                inst = new GlbVarDeclInst(dt, entry->getName(), attr);
+            // 标量全局：如果有编译期常量初始化，则用 immed 作为 init；
+            // 否则保持 zeroinitializer。
+            if (attr.arrayDims.empty())
+            {
+                if (!attr.initList.empty() && attr.initList[0].type)
+                {
+                    FE::AST::VarValue v = attr.initList[0];
+                    switch (dt)
+                    {
+                        case DataType::I32:
+                        {
+                            int    iv  = v.getInt();
+                            auto*  imm = getImmeI32Operand(iv);
+                            inst       = new GlbVarDeclInst(dt, entry->getName(), imm);
+                            break;
+                        }
+                        case DataType::F32:
+                        {
+                            float  fv  = v.getFloat();
+                            auto*  imm = getImmeF32Operand(fv);
+                            inst       = new GlbVarDeclInst(dt, entry->getName(), imm);
+                            break;
+                        }
+                        default:
+                            inst = new GlbVarDeclInst(dt, entry->getName(), nullptr);
+                            break;
+                    }
+                }
+                else
+                {
+                    inst = new GlbVarDeclInst(dt, entry->getName(), nullptr);
+                }
+            }
             else
-                inst = new GlbVarDeclInst(dt, entry->getName(), nullptr);
+            {
+                // 数组全局：保留 VarAttr，打印器会用 initList 生成聚合常量
+                inst = new GlbVarDeclInst(dt, entry->getName(), attr);
+            }
 
             m->globalVars.emplace_back(inst);
         }

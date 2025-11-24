@@ -64,21 +64,52 @@ namespace ME
                                                  : FE::AST::Type_t::INT;
         switch (node.op)
         {
+            case FE::AST::Operator::ADD:
+            {
+                // 一元 + ：不改变数值，直接复用子表达式结果
+                break;
+            }
             case FE::AST::Operator::SUB:
             {
                 // -x 等价于 0 - x
                 size_t dst = getNewRegId();
                 if (bt == FE::AST::Type_t::FLOAT)
+                {
                     insert(createArithmeticF32Inst_ImmeLeft(Operator::FSUB, 0.0f, src, dst));
+                }
                 else
-                    insert(createArithmeticI32Inst_ImmeLeft(Operator::SUB, 0, src, dst));
+                {
+                    // 对整数与布尔统一按 i32 处理：若 src 为 i1，先 zext 到 i32
+                    size_t intReg = src;
+                    if (bt != FE::AST::Type_t::INT && bt != FE::AST::Type_t::LL)
+                    {
+                        intReg = getNewRegId();
+                        insert(createZextInst(src, intReg, 1, 32));
+                    }
+                    insert(createArithmeticI32Inst_ImmeLeft(Operator::SUB, 0, intReg, dst));
+                }
                 break;
             }
             case FE::AST::Operator::NOT:
             {
-                // !x 转成 x == 0，结果是 i1（存在一个新寄存器里）
-                size_t r = getNewRegId();
-                insert(createIcmpInst_ImmeRight(ICmpOp::EQ, src, 0, r));
+                // !x：
+                // - 若 x 为整型/浮点，先按 I32 语义比较 x == 0，得到 i1；
+                // - 若 x 已是 i1，则先 zext 到 i32，再比较 i32 == 0，避免 i1/i32 混用。
+                auto et = node.expr->attr.val.value.type ? node.expr->attr.val.value.type->getBaseType()
+                                                         : FE::AST::Type_t::INT;
+                if (et == FE::AST::Type_t::INT || et == FE::AST::Type_t::LL || et == FE::AST::Type_t::FLOAT)
+                {
+                    size_t r = getNewRegId();
+                    insert(createIcmpInst_ImmeRight(ICmpOp::EQ, src, 0, r));
+                }
+                else
+                {
+                    // 视为布尔：src 是 i1，zext -> i32 再比较
+                    size_t i32Reg = getNewRegId();
+                    insert(createZextInst(src, i32Reg, 1, 32));
+                    size_t r = getNewRegId();
+                    insert(createIcmpInst_ImmeRight(ICmpOp::EQ, i32Reg, 0, r));
+                }
                 break;
             }
             default: break;
@@ -118,45 +149,103 @@ namespace ME
     {
         (void)node;
         (void)m;
-        // 短路与: 先计算 lhs，若为假直接为假；若为真再计算 rhs
-        // 生成 lhs
+        // 短路与: (lhs && rhs)
+        // 结构:
+        //   curBlock --lhs--> rhsBlock --rhs--> endBlock
+        // 在 endBlock 中用 phi 合并布尔结果，返回寄存器为 phi 的值。
+
+        // 生成 lhs，得到一个 i1 值（若不是 i1，在此转为 i1）
         apply(*this, lhs, m);
         size_t lhsReg = getMaxReg();
 
-        // 为 rhsTrue / end 准备 label
+        // 确保 lhsReg 为 i1
+        auto* ltype   = lhs.attr.val.value.type;
+        bool  isBool  = (ltype && ltype->getBaseType() == FE::AST::Type_t::BOOL);
+        if (!isBool)
+        {
+            size_t boolReg = getNewRegId();
+            insert(createIcmpInst_ImmeRight(ICmpOp::NE, lhsReg, 0, boolReg));
+            lhsReg = boolReg;
+        }
+
+        Block* cur      = curBlock;
         Block* rhsBlock = createBlock();
         Block* endBlock = createBlock();
 
-        // 将 lhs 结果视为 i1，作为分支条件
+        // lhs 为真时进入 rhsBlock，否则直接到 endBlock（结果为 false）
         insert(createBranchInst(lhsReg, rhsBlock->blockId, endBlock->blockId));
 
-        // 生成 rhs: 仅在 lhs 为真时执行
+        // 在 rhsBlock 计算 rhs，得到 i1 值
         enterBlock(rhsBlock);
         apply(*this, rhs, m);
+        size_t rhsReg = getMaxReg();
+        auto*  rtype  = rhs.attr.val.value.type;
+        bool   rIsBool = (rtype && rtype->getBaseType() == FE::AST::Type_t::BOOL);
+        if (!rIsBool)
+        {
+            size_t boolReg = getNewRegId();
+            insert(createIcmpInst_ImmeRight(ICmpOp::NE, rhsReg, 0, boolReg));
+            rhsReg = boolReg;
+        }
         insert(createBranchInst(endBlock->blockId));
 
-        // 合并块: endBlock 仅作为控制流汇合点，条件值由前一块的 getMaxReg 提供
+        // 在 endBlock 中用 phi 合并来自 lhs 为假路径和 rhs 为真路径的结果
         enterBlock(endBlock);
+        size_t resReg = getNewRegId();
+        auto*  phi    = new PhiInst(DataType::I1, getRegOperand(resReg));
+        phi->addIncoming(getImmeI32Operand(0), getLabelOperand(cur->blockId));      // lhs 为假 → false
+        phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsBlock->blockId)); // lhs 为真 → rhs 结果
+        insert(phi);
     }
     void ASTCodeGen::handleLogicalOr(
         FE::AST::BinaryExpr& node, FE::AST::ExprNode& lhs, FE::AST::ExprNode& rhs, Module* m)
     {
         (void)node;
         (void)m;
-        // 短路或: 先计算 lhs，若为真直接为真；若为假再计算 rhs
+        // 短路或: (lhs || rhs)
+        // 结构:
+        //   curBlock --lhs--> endBlock / rhsBlock --rhs--> endBlock
+        // 在 endBlock 中用 phi 合并布尔结果，返回寄存器为 phi 的值。
+
         apply(*this, lhs, m);
         size_t lhsReg = getMaxReg();
+        auto*  ltype  = lhs.attr.val.value.type;
+        bool   isBool = (ltype && ltype->getBaseType() == FE::AST::Type_t::BOOL);
+        if (!isBool)
+        {
+            size_t boolReg = getNewRegId();
+            insert(createIcmpInst_ImmeRight(ICmpOp::NE, lhsReg, 0, boolReg));
+            lhsReg = boolReg;
+        }
 
+        Block* cur      = curBlock;
         Block* rhsBlock = createBlock();
         Block* endBlock = createBlock();
 
+        // lhs 为真直接到 endBlock（结果为 true），否则到 rhsBlock
         insert(createBranchInst(lhsReg, endBlock->blockId, rhsBlock->blockId));
 
+        // 在 rhsBlock 计算 rhs
         enterBlock(rhsBlock);
         apply(*this, rhs, m);
+        size_t rhsReg  = getMaxReg();
+        auto*  rtype   = rhs.attr.val.value.type;
+        bool   rIsBool = (rtype && rtype->getBaseType() == FE::AST::Type_t::BOOL);
+        if (!rIsBool)
+        {
+            size_t boolReg = getNewRegId();
+            insert(createIcmpInst_ImmeRight(ICmpOp::NE, rhsReg, 0, boolReg));
+            rhsReg = boolReg;
+        }
         insert(createBranchInst(endBlock->blockId));
 
+        // 在 endBlock 用 phi 合并：lhs 为真 → true；lhs 为假 → rhs 结果
         enterBlock(endBlock);
+        size_t resReg = getNewRegId();
+        auto*  phi    = new PhiInst(DataType::I1, getRegOperand(resReg));
+        phi->addIncoming(getImmeI32Operand(1), getLabelOperand(cur->blockId));      // lhs 为真 → true
+        phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsBlock->blockId)); // lhs 为假 → rhs
+        insert(phi);
     }
     void ASTCodeGen::visit(FE::AST::BinaryExpr& node, Module* m)
     {
@@ -293,8 +382,8 @@ namespace ME
             {
                 if (!a) continue;
                 apply(*this, *a, m);
-                size_t areg = getMaxReg();
-                DataType at = DataType::I32;
+                size_t   areg = getMaxReg();
+                DataType at   = DataType::I32;  // 期望类型（根据 AST 推断）
                 if (a->attr.val.value.type)
                 {
                     switch (a->attr.val.value.type->getBaseType())
@@ -302,9 +391,30 @@ namespace ME
                         case FE::AST::Type_t::INT:
                         case FE::AST::Type_t::LL: at = DataType::I32; break;
                         case FE::AST::Type_t::FLOAT: at = DataType::F32; break;
+                        case FE::AST::Type_t::BOOL: at = DataType::I1; break;
                         default: at = DataType::I32; break;
                     }
                 }
+
+                // 实际 IR 中的类型：比较/逻辑表达式为 i1，其它按 I32/F32 处理
+                DataType realTy = DataType::I32;
+                if (a->attr.val.value.type)
+                {
+                    switch (a->attr.val.value.type->getBaseType())
+                    {
+                        case FE::AST::Type_t::FLOAT: realTy = DataType::F32; break;
+                        case FE::AST::Type_t::BOOL: realTy = DataType::I1; break;
+                        default: realTy = DataType::I32; break;
+                    }
+                }
+
+                if (realTy != at)
+                {
+                    auto convs = createTypeConvertInst(realTy, at, areg);
+                    for (auto* inst : convs) insert(inst);
+                    if (!convs.empty()) areg = getMaxReg();
+                }
+
                 args.emplace_back(at, getRegOperand(areg));
             }
         }
