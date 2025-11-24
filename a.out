@@ -1,125 +1,163 @@
 ASTree
-|-- FuncDecl add(int a, int b) -> int, line: 1
+|-- FuncDecl sum(int a[], int n) -> int, line: 1
 |   `-- BlockStmt, line: 2
 |       |-- VarDeclStmt
 |       |   `-- VarDeclaration, BaseType: int
 |       |       `-- VarDeclarator
-|       |           |-- Var: 
-|       |           |   `-- LeftValueExpr tmp
-|       |           `-- Init: 
-|       |               `-- Initializer
-|       |                   `-- BinaryExpr +
-|       |                       |-- LeftValueExpr a
-|       |                       `-- LeftValueExpr b
-|       `-- ReturnStmt
-|           `-- LeftValueExpr tmp
-|-- FuncDecl fib(int n) -> int, line: 7
-|   `-- BlockStmt, line: 8
-|       |-- IfStmt
-|       |   |-- Condition:
-|       |   |   `-- BinaryExpr <=
-|       |   |       |-- LeftValueExpr n
-|       |   |       `-- literal int: 1
-|       |   |-- Then:
-|       |   |   `-- ReturnStmt
-|       |   |       `-- LeftValueExpr n
-|       |-- VarDeclStmt
-|       |   `-- VarDeclaration, BaseType: int
-|       |       |-- VarDeclarator
-|       |       |   |-- Var: 
-|       |       |   |   `-- LeftValueExpr l
-|       |       |   `-- Init: 
-|       |       |       `-- Initializer
-|       |       |           `-- literal int: 0
-|       |       `-- VarDeclarator
-|       |           |-- Var: 
-|       |           |   `-- LeftValueExpr r
-|       |           `-- Init: 
-|       |               `-- Initializer
-|       |                   `-- literal int: 1
+|       |           `-- Var: 
+|       |               `-- LeftValueExpr i
 |       |-- VarDeclStmt
 |       |   `-- VarDeclaration, BaseType: int
 |       |       `-- VarDeclarator
 |       |           |-- Var: 
-|       |           |   `-- LeftValueExpr i
+|       |           |   `-- LeftValueExpr sum
 |       |           `-- Init: 
 |       |               `-- Initializer
-|       |                   `-- literal int: 2
+|       |                   `-- literal int: 0
+|       |-- ExprStmt line: 6
+|       |   `-- BinaryExpr =
+|       |       |-- LeftValueExpr i
+|       |       `-- literal int: 0
 |       |-- WhileStmt
 |       |   |-- Condition:
-|       |   |   `-- BinaryExpr <=
+|       |   |   `-- BinaryExpr <
 |       |   |       |-- LeftValueExpr i
 |       |   |       `-- LeftValueExpr n
 |       |   `-- Body:
-|       |       `-- BlockStmt, line: 14
-|       |           |-- VarDeclStmt
-|       |           |   `-- VarDeclaration, BaseType: int
-|       |           |       `-- VarDeclarator
-|       |           |           |-- Var: 
-|       |           |           |   `-- LeftValueExpr tmp
-|       |           |           `-- Init: 
-|       |           |               `-- Initializer
-|       |           |                   `-- Call add
-|       |           |                       |-- Arg 0: 
-|       |           |                       |   `-- LeftValueExpr l
-|       |           |                       `-- Arg 1: 
-|       |           |                           `-- LeftValueExpr r
-|       |           |-- ExprStmt line: 16
+|       |       `-- BlockStmt, line: 8
+|       |           |-- ExprStmt line: 9
 |       |           |   `-- BinaryExpr =
-|       |           |       |-- LeftValueExpr l
-|       |           |       `-- LeftValueExpr r
-|       |           |-- ExprStmt line: 17
-|       |           |   `-- BinaryExpr =
-|       |           |       |-- LeftValueExpr r
-|       |           |       `-- LeftValueExpr tmp
-|       |           `-- ExprStmt line: 18
+|       |           |       |-- LeftValueExpr sum
+|       |           |       `-- BinaryExpr +
+|       |           |           |-- LeftValueExpr sum
+|       |           |           `-- LeftValueExpr a
+|       |           |               `-- LeftValueExpr i
+|       |           `-- ExprStmt line: 10
 |       |               `-- BinaryExpr =
 |       |                   |-- LeftValueExpr i
-|       |                   `-- Call add
-|       |                       |-- Arg 0: 
-|       |                       |   `-- LeftValueExpr i
-|       |                       `-- Arg 1: 
-|       |                           `-- literal int: 1
+|       |                   `-- BinaryExpr +
+|       |                       |-- LeftValueExpr i
+|       |                       `-- literal int: 1
 |       `-- ReturnStmt
-|           `-- LeftValueExpr r
-|-- VarDeclStmt
-|   `-- VarDeclaration, BaseType: int
-|       `-- VarDeclarator
-|           |-- Var: 
-|           |   `-- LeftValueExpr INT_MAX
-|           `-- Init: 
-|               `-- Initializer
-|                   `-- literal int: 2147483647
-|-- VarDeclStmt
-|   `-- VarDeclaration, BaseType: int
-|       `-- VarDeclarator
-|           |-- Var: 
-|           |   `-- LeftValueExpr INT_MIN
-|           `-- Init: 
-|               `-- Initializer
-|                   `-- UnaryExpr -
-|                       `-- literal long long: 2147483648
-`-- FuncDecl main() -> int, line: 26
-    `-- BlockStmt, line: 27
+|           `-- LeftValueExpr sum
+|-- FuncDecl max(int a[10], int n) -> int, line: 15
+|   `-- BlockStmt, line: 16
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: int
+|       |       `-- VarDeclarator
+|       |           `-- Var: 
+|       |               `-- LeftValueExpr i
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: int
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr max
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- LeftValueExpr a
+|       |                       `-- literal int: 0
+|       |-- ExprStmt line: 20
+|       |   `-- BinaryExpr =
+|       |       |-- LeftValueExpr i
+|       |       `-- literal int: 1
+|       |-- WhileStmt
+|       |   |-- Condition:
+|       |   |   `-- BinaryExpr <
+|       |   |       |-- LeftValueExpr i
+|       |   |       `-- LeftValueExpr n
+|       |   `-- Body:
+|       |       `-- BlockStmt, line: 22
+|       |           |-- IfStmt
+|       |           |   |-- Condition:
+|       |           |   |   `-- BinaryExpr >
+|       |           |   |       |-- LeftValueExpr a
+|       |           |   |       |   `-- LeftValueExpr i
+|       |           |   |       `-- LeftValueExpr max
+|       |           |   |-- Then:
+|       |           |   |   `-- ExprStmt line: 23
+|       |           |   |       `-- BinaryExpr =
+|       |           |   |           |-- LeftValueExpr max
+|       |           |   |           `-- LeftValueExpr a
+|       |           |   |               `-- LeftValueExpr i
+|       |           `-- ExprStmt line: 24
+|       |               `-- BinaryExpr =
+|       |                   |-- LeftValueExpr i
+|       |                   `-- BinaryExpr +
+|       |                       |-- LeftValueExpr i
+|       |                       `-- literal int: 1
+|       `-- ReturnStmt
+|           `-- LeftValueExpr max
+`-- FuncDecl main() -> int, line: 29
+    `-- BlockStmt, line: 30
         |-- VarDeclStmt
         |   `-- VarDeclaration, BaseType: int
         |       `-- VarDeclarator
+        |           `-- Var: 
+        |               `-- LeftValueExpr arr
+        |                   |-- literal int: 10
+        |                   `-- literal int: 10
+        |-- VarDeclStmt
+        |   `-- VarDeclaration, BaseType: int
+        |       |-- VarDeclarator
+        |       |   |-- Var: 
+        |       |   |   `-- LeftValueExpr i
+        |       |   `-- Init: 
+        |       |       `-- Initializer
+        |       |           `-- literal int: 0
+        |       `-- VarDeclarator
         |           |-- Var: 
-        |           |   `-- LeftValueExpr i
+        |           |   `-- LeftValueExpr j
         |           `-- Init: 
         |               `-- Initializer
-        |                   `-- Call add
-        |                       |-- Arg 0: 
-        |                       |   `-- LeftValueExpr INT_MAX
-        |                       `-- Arg 1: 
-        |                           `-- LeftValueExpr INT_MIN
-        |-- ExprStmt line: 29
-        |   `-- Call putint
-        |       `-- Arg 0: 
-        |           `-- Call fib
-        |               `-- Arg 0: 
-        |                   `-- BinaryExpr *
+        |                   `-- literal int: 0
+        |-- WhileStmt
+        |   |-- Condition:
+        |   |   `-- BinaryExpr <
+        |   |       |-- LeftValueExpr i
+        |   |       `-- literal int: 10
+        |   `-- Body:
+        |       `-- BlockStmt, line: 35
+        |           |-- ExprStmt line: 36
+        |           |   `-- BinaryExpr =
+        |           |       |-- LeftValueExpr j
+        |           |       `-- literal int: 0
+        |           |-- WhileStmt
+        |           |   |-- Condition:
+        |           |   |   `-- BinaryExpr <
+        |           |   |       |-- LeftValueExpr j
+        |           |   |       `-- literal int: 10
+        |           |   `-- Body:
+        |           |       `-- BlockStmt, line: 38
+        |           |           |-- ExprStmt line: 39
+        |           |           |   `-- BinaryExpr =
+        |           |           |       |-- LeftValueExpr arr
+        |           |           |       |   |-- LeftValueExpr i
+        |           |           |       |   `-- LeftValueExpr j
+        |           |           |       `-- BinaryExpr +
+        |           |           |           |-- LeftValueExpr i
+        |           |           |           `-- LeftValueExpr j
+        |           |           `-- ExprStmt line: 40
+        |           |               `-- BinaryExpr =
+        |           |                   |-- LeftValueExpr j
+        |           |                   `-- BinaryExpr +
+        |           |                       |-- LeftValueExpr j
+        |           |                       `-- literal int: 1
+        |           `-- ExprStmt line: 42
+        |               `-- BinaryExpr =
+        |                   |-- LeftValueExpr i
+        |                   `-- BinaryExpr +
         |                       |-- LeftValueExpr i
-        |                       `-- literal int: 10
+        |                       `-- literal int: 1
         `-- ReturnStmt
-            `-- literal int: 0
+            `-- BinaryExpr +
+                |-- Call sum
+                |   |-- Arg 0: 
+                |   |   `-- LeftValueExpr arr
+                |   `-- Arg 1: 
+                |       `-- literal int: 100
+                `-- Call max
+                    |-- Arg 0: 
+                    |   `-- LeftValueExpr arr
+                    |       `-- literal int: 0
+                    `-- Arg 1: 
+                        `-- literal int: 10

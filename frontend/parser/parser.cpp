@@ -14,7 +14,7 @@ namespace FE
         while (true)
         {
             type token = _scanner.nextToken();
-            if (token.kind() == kind::S_END) break;
+            if (token.kind() == kind::S_YYEOF) break;
 
             Token result;
             result.token_name    = token.name();

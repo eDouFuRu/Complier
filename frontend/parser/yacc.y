@@ -74,7 +74,6 @@
 %token ASSIGN PLUS MINUS STAR SLASH PERCENT
 %token LT GT LE GE EQ NE
 %token LOGICAL_AND LOGICAL_OR NOT
-%token END
 
 %nterm <FE::AST::Operator> UNARY_OP
 %nterm <FE::AST::Type*> TYPE
@@ -137,12 +136,8 @@
 
 //语法树匹配从这里开始
 PROGRAM:
-    STMT_LIST END {
+    STMT_LIST {
         $$ = new Root($1);
-        parser.ast = $$;
-    }
-    | END {
-        $$ = new Root(new std::vector<StmtNode*>());
         parser.ast = $$;
     }
     ;

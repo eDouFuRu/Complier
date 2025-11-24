@@ -13,7 +13,6 @@
     using namespace FE;
 
     static location loc;
-    static int eof_sent = 0;
 
     // YY_USER_ACTION 宏会自动插入到每个规则的代码块开头
     // 如下方的 "int"               { RETT(INT, loc) }
@@ -26,6 +25,8 @@
         loc.columns(yyleng);
 
     #define yywrap() 1
+    #undef YY_NULL
+    #define YY_NULL YaccParser::symbol_type()
     #define RETT(x, y) \
         return YaccParser::make_##x(y);
 
@@ -183,16 +184,6 @@ TODO(Lab1)：参考SysY2022的定义，实现更多的词法，如浮点数、�
 [A-Za-z_][A-Za-z0-9_]* { return YaccParser::make_IDENT(std::string(yytext), loc); }
 
 . { return YaccParser::make_ERR_TOKEN(std::string(yytext, yyleng), loc); }
-
-<<EOF>> {
-    if (!eof_sent)
-    {
-        eof_sent = 1;
-        RETT(END, loc);
-    }
-    // 对 C++ skeleton，EOF 使用默认构造的 symbol_type 表示
-    return YaccParser::symbol_type();
-}
 
 
 %%
