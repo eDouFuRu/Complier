@@ -13,189 +13,73 @@ namespace FE::AST
 
     bool ASTChecker::visit(FuncDeclStmt& node)
     {
-        auto* entry = node.entry;
-
-        if (funcDecls.find(entry) != funcDecls.end())
-        {
-            errors.emplace_back("redefinition of function '" + entry->getName() + "'");
-            return false;
-        }
-
-        funcDecls[entry] = &node;
-        if (entry->getName() == "main") mainExists = true;
-
-        // 进入函数作用域
-        symTable.enterScope();
-        curFuncRetType = node.retType;
-        funcHasReturn  = false;
-
-        bool res = true;
-
-        // 处理形参
-        if (node.params)
-        {
-            for (auto* p : *node.params)
-            {
-                if (!p) continue;
-                res &= apply(*this, *p);
-            }
-        }
-
-        // 处理函数体
-        if (node.body)
-        {
-            res &= apply(*this, *node.body);
-        }
-
-        symTable.exitScope();
-
-        // main 函数必须返回 int
-        if (entry->getName() == "main" && node.retType != intType)
-        {
-            errors.emplace_back("main function must return int");
-            res = false;
-        }
-
-        return res;
+        // TODO(Lab3-1): 实现函数声明的语义检查
+        // 检查作用域，记录函数信息，处理形参和函数体，检查返回语句
+        (void)node;
+        TODO("Lab3-1: Implement FuncDeclStmt semantic checking");
     }
 
     bool ASTChecker::visit(VarDeclStmt& node)
     {
-        if (!node.decl) return true;
-        return apply(*this, *node.decl);
+        // TODO(Lab3-1): 实现变量声明语句的语义检查
+        // 空声明直接通过，否则委托给变量声明处理
+        (void)node;
+        TODO("Lab3-1: Implement VarDeclStmt semantic checking");
     }
 
     bool ASTChecker::visit(BlockStmt& node)
     {
-        symTable.enterScope();
-        bool res = true;
-        if (node.stmts)
-        {
-            for (auto* s : *node.stmts)
-            {
-                if (!s) continue;
-                res &= apply(*this, *s);
-            }
-        }
-        symTable.exitScope();
-        return res;
+        // TODO(Lab3-1): 实现块语句的语义检查
+        // 进入新作用域，逐条访问语句，退出作用域
+        (void)node;
+        TODO("Lab3-1: Implement BlockStmt semantic checking");
     }
 
     bool ASTChecker::visit(ReturnStmt& node)
     {
-        funcHasReturn = true;
-
-        if (!node.retExpr)
-        {
-            if (curFuncRetType != voidType)
-            {
-                errors.emplace_back("non-void function must return a value");
-                return false;
-            }
-            return true;
-        }
-
-        bool res = apply(*this, *node.retExpr);
-        if (!res) return false;
-
-        Type* retTy = node.retExpr->attr.val.value.type;
-        if (curFuncRetType == voidType)
-        {
-            errors.emplace_back("void function should not return a value");
-            return false;
-        }
-
-        if (retTy && curFuncRetType && retTy->getBaseType() != curFuncRetType->getBaseType())
-        {
-            errors.emplace_back("return type mismatch");
-            return false;
-        }
-
-        return true;
+        // TODO(Lab3-1): 实现返回语句的语义检查
+        // 设置返回标记，检查作用域，检查返回值类型匹配
+        (void)node;
+        TODO("Lab3-1: Implement ReturnStmt semantic checking");
     }
 
     bool ASTChecker::visit(WhileStmt& node)
     {
-        bool res = true;
-        if (node.cond)
-        {
-            res &= apply(*this, *node.cond);
-            if (node.cond->attr.val.value.type == voidType)
-            {
-                errors.emplace_back("while condition has void type");
-                res = false;
-            }
-        }
-
-        ++loopDepth;
-        if (node.body) res &= apply(*this, *node.body);
-        --loopDepth;
-        return res;
+        // TODO(Lab3-1): 实现while循环的语义检查
+        // 检查作用域，访问条件表达式，管理循环深度，访问循环体
+        (void)node;
+        TODO("Lab3-1: Implement WhileStmt semantic checking");
     }
 
     bool ASTChecker::visit(IfStmt& node)
     {
-        bool res = true;
-        if (node.cond)
-        {
-            res &= apply(*this, *node.cond);
-            if (node.cond->attr.val.value.type == voidType)
-            {
-                errors.emplace_back("if condition has void type");
-                res = false;
-            }
-        }
-
-        if (node.thenStmt) res &= apply(*this, *node.thenStmt);
-        if (node.elseStmt) res &= apply(*this, *node.elseStmt);
-        return res;
+        // TODO(Lab3-1): 实现if语句的语义检查
+        // 检查作用域，访问条件表达式，分别访问then和else分支
+        (void)node;
+        TODO("Lab3-1: Implement IfStmt semantic checking");
     }
 
     bool ASTChecker::visit(BreakStmt& node)
     {
+        // TODO(Lab3-1): 实现break语句的语义检查
+        // 检查是否在循环内使用
         (void)node;
-        if (loopDepth == 0)
-        {
-            errors.emplace_back("break statement not within loop");
-            return false;
-        }
-        return true;
+        TODO("Lab3-1: Implement BreakStmt semantic checking");
     }
 
     bool ASTChecker::visit(ContinueStmt& node)
     {
+        // TODO(Lab3-1): 实现continue语句的语义检查
+        // 检查是否在循环内使用
         (void)node;
-        if (loopDepth == 0)
-        {
-            errors.emplace_back("continue statement not within loop");
-            return false;
-        }
-        return true;
+        TODO("Lab3-1: Implement ContinueStmt semantic checking");
     }
 
     bool ASTChecker::visit(ForStmt& node)
     {
-        bool res = true;
-        symTable.enterScope();
-
-        if (node.init) res &= apply(*this, *node.init);
-        if (node.cond)
-        {
-            res &= apply(*this, *node.cond);
-            if (node.cond->attr.val.value.type == voidType)
-            {
-                errors.emplace_back("for condition has void type");
-                res = false;
-            }
-        }
-
-        ++loopDepth;
-        if (node.body) res &= apply(*this, *node.body);
-        --loopDepth;
-
-        if (node.step) res &= apply(*this, *node.step);
-
-        symTable.exitScope();
-        return res;
+        // TODO(Lab3-1): 实现for循环的语义检查
+        // 检查作用域，访问初始化、条件、步进表达式，管理循环深度
+        (void)node;
+        TODO("Lab3-1: Implement ForStmt semantic checking");
     }
 }  // namespace FE::AST

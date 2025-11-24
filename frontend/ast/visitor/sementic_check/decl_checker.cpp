@@ -30,114 +30,25 @@ namespace FE::AST
 
     bool ASTChecker::visit(VarDeclarator& node)
     {
-        ASSERT(node.lval && "VarDeclarator with null lval");
-
-        bool res = apply(*this, *node.lval);
-
-        // lval.attr 已由 LeftValExpr 设置好类型信息
-        if (node.init)
-        {
-            res &= apply(*this, *node.init);
-        }
-
-        return res;
+        // TODO(Lab3-1): 实现变量声明器的语义检查
+        // 访问左值表达式，同步属性，处理初始化器（如果有）
+        (void)node;
+        TODO("Lab3-1: Implement VarDeclarator semantic checking");
     }
 
     bool ASTChecker::visit(ParamDeclarator& node)
     {
-        using FE::Sym::Entry;
-
-        VarAttr attr;
-        attr.type       = node.type;
-        attr.isConstDecl = false;
-        attr.scopeLevel  = symTable.getScopeDepth();
-
-        // 数组形参退化为指针类型
-        if (node.dims && !node.dims->empty())
-        {
-            attr.type = TypeFactory::getPtrType(node.type);
-        }
-
-        auto* exist = symTable.getSymbol(node.entry);
-        if (exist && exist->scopeLevel == attr.scopeLevel)
-        {
-            errors.emplace_back("redefinition of parameter '" + node.entry->getName() + "'");
-            return false;
-        }
-
-        symTable.addSymbol(node.entry, attr);
-        node.attr.val.value.type = attr.type;
-        return true;
+        // TODO(Lab3-1): 实现函数形参的语义检查
+        // 检查形参重定义，处理数组形参的类型退化，将形参加入符号表
+        (void)node;
+        TODO("Lab3-1: Implement ParamDeclarator semantic checking");
     }
 
     bool ASTChecker::visit(VarDeclaration& node)
     {
-        bool res = true;
-
-        if (!node.decls) return true;
-
-        for (auto* decl : *node.decls)
-        {
-            if (!decl) continue;
-
-            auto* lval = dynamic_cast<LeftValExpr*>(decl->lval);
-            if (!lval)
-            {
-                errors.emplace_back("invalid declarator");
-                res = false;
-                continue;
-            }
-
-            VarAttr attr;
-            attr.type        = node.type;
-            attr.isConstDecl = node.isConstDecl;
-            attr.scopeLevel  = symTable.getScopeDepth();
-
-            // 数组维度
-            if (lval->indices)
-            {
-                for (auto* dimExpr : *lval->indices)
-                {
-                    if (!dimExpr) continue;
-                    bool ok = apply(*this, *dimExpr);
-                    res &= ok;
-                    if (!ok) continue;
-                    if (!dimExpr->attr.val.value.type ||
-                        dimExpr->attr.val.value.type->getBaseType() != Type_t::INT)
-                    {
-                        errors.emplace_back("array dimension must be int");
-                        res = false;
-                    }
-                    else if (!dimExpr->attr.val.isConstexpr)
-                    {
-                        errors.emplace_back("array dimension must be constant expression");
-                        res = false;
-                    }
-                    else
-                    {
-                        attr.arrayDims.push_back(dimExpr->attr.val.getInt());
-                    }
-                }
-                attr.type = TypeFactory::getPtrType(node.type);
-            }
-
-            auto* exist = symTable.getSymbol(lval->entry);
-            if (exist && exist->scopeLevel == attr.scopeLevel)
-            {
-                errors.emplace_back("redefinition of variable '" + lval->entry->getName() + "'");
-                res = false;
-                continue;
-            }
-
-            symTable.addSymbol(lval->entry, attr);
-            if (symTable.isGlobalScope()) glbSymbols[lval->entry] = attr;
-
-            if (decl->init)
-            {
-                res &= apply(*this, *decl->init);
-            }
-        }
-
-        return res;
+        // TODO(Lab3-1): 实现变量声明的语义检查
+        // 遍历声明列表，检查重定义，处理数组维度和初始化，将符号加入符号表
+        (void)node;
+        TODO("Lab3-1: Implement VarDeclaration semantic checking");
     }
 }  // namespace FE::AST
