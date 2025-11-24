@@ -13,6 +13,7 @@
     using namespace FE;
 
     static location loc;
+    static int eof_sent = 0;
 
     // YY_USER_ACTION 宏会自动插入到每个规则的代码块开头
     // 如下方的 "int"               { RETT(INT, loc) }
