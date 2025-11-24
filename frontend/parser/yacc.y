@@ -141,6 +141,10 @@ PROGRAM:
         $$ = new Root($1);
         parser.ast = $$;
     }
+    | END {
+        $$ = new Root(new std::vector<StmtNode*>());
+        parser.ast = $$;
+    }
     ;
 
 STMT_LIST:

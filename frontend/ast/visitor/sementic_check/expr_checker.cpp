@@ -5,10 +5,37 @@ namespace FE::AST
 {
     bool ASTChecker::visit(LeftValExpr& node)
     {
-        // TODO(Lab3-1): 实现左值表达式的语义检查
-        // 检查变量是否存在，处理数组下标访问，进行类型检查和常量折叠
-        (void)node;
-        TODO("Lab3-1: Implement LeftValExpr semantic checking");
+        auto* attr = symTable.getSymbol(node.entry);
+        if (!attr)
+        {
+            errors.emplace_back("use of undeclared identifier '" + node.entry->getName() + "'");
+            node.attr.val.value.type = voidType;
+            node.attr.val.isConstexpr = false;
+            return false;
+        }
+
+        Type* ty = attr->type;
+
+        // 处理数组下标：这里只做维度数量检查，元素类型仍按基础类型处理
+        if (node.indices && !node.indices->empty())
+        {
+            for (auto* idx : *node.indices)
+            {
+                if (!idx) continue;
+                bool ok = apply(*this, *idx);
+                if (!ok) return false;
+                if (!idx->attr.val.value.type ||
+                    idx->attr.val.value.type->getBaseType() != Type_t::INT)
+                {
+                    errors.emplace_back("array index must be int");
+                    return false;
+                }
+            }
+        }
+
+        node.attr.val.value.type = ty;
+        node.attr.val.isConstexpr = false;
+        return true;
     }
 
     bool ASTChecker::visit(LiteralExpr& node)
@@ -22,33 +49,110 @@ namespace FE::AST
 
     bool ASTChecker::visit(UnaryExpr& node)
     {
-        // TODO(Lab3-1): 实现一元表达式的语义检查
-        // 访问子表达式，检查操作数类型，调用类型推断函数
-        (void)node;
-        TODO("Lab3-1: Implement UnaryExpr semantic checking");
+        bool res = apply(*this, *node.expr);
+        if (!res) return false;
+
+        bool      hasError = false;
+        ExprValue ev       = typeInfer(node.expr->attr.val, node.op, node, hasError);
+        if (hasError)
+        {
+            errors.emplace_back("invalid operand to unary expression");
+            return false;
+        }
+        node.attr.val = ev;
+        return true;
     }
 
     bool ASTChecker::visit(BinaryExpr& node)
     {
-        // TODO(Lab3-1): 实现二元表达式的语义检查
-        // 访问左右子表达式，检查操作数类型，调用类型推断
-        (void)node;
-        TODO("Lab3-1: Implement BinaryExpr semantic checking");
+        bool res = apply(*this, *node.lhs);
+        res &= apply(*this, *node.rhs);
+        if (!res) return false;
+
+        bool hasError = false;
+        auto ev       = typeInfer(node.lhs->attr.val, node.rhs->attr.val, node.op, node, hasError);
+
+        if (hasError)
+        {
+            errors.emplace_back("invalid operands to binary expression");
+            return false;
+        }
+
+        // 额外：检查除以常量0
+        if (node.op == Operator::DIV || node.op == Operator::MOD)
+        {
+            if (node.rhs->attr.val.isConstexpr &&
+                node.rhs->attr.val.value.type &&
+                (node.rhs->attr.val.value.type->getBaseType() == Type_t::INT ||
+                    node.rhs->attr.val.value.type->getBaseType() == Type_t::LL) &&
+                node.rhs->attr.val.getInt() == 0)
+            {
+                errors.emplace_back("division by constant zero");
+                hasError = true;
+            }
+        }
+
+        if (hasError) return false;
+        node.attr.val = ev;
+        return true;
     }
 
     bool ASTChecker::visit(CallExpr& node)
     {
-        // TODO(Lab3-1): 实现函数调用表达式的语义检查
-        // 检查函数是否存在，访问实参列表，检查参数数量和类型匹配
-        (void)node;
-        TODO("Lab3-1: Implement CallExpr semantic checking");
+        auto it = funcDecls.find(node.func);
+        if (it == funcDecls.end())
+        {
+            errors.emplace_back("call to undeclared function '" + node.func->getName() + "'");
+            node.attr.val.value.type = voidType;
+            node.attr.val.isConstexpr = false;
+            return false;
+        }
+
+        FuncDeclStmt* decl = it->second;
+        size_t        paramCnt = decl->params ? decl->params->size() : 0;
+        size_t        argCnt   = node.args ? node.args->size() : 0;
+        bool          res      = true;
+
+        if (paramCnt != argCnt)
+        {
+            errors.emplace_back("function '" + node.func->getName() + "' called with wrong number of arguments");
+            res = false;
+        }
+
+        if (node.args)
+        {
+            for (size_t i = 0; i < node.args->size(); ++i)
+            {
+                auto* arg = (*node.args)[i];
+                if (!arg) continue;
+                res &= apply(*this, *arg);
+                if (!decl->params || i >= decl->params->size()) continue;
+                Type* expect = (*decl->params)[i]->attr.val.value.type;
+                Type* actual = arg->attr.val.value.type;
+                if (expect && actual && expect->getBaseType() != actual->getBaseType())
+                {
+                    errors.emplace_back("argument type mismatch when calling '" + node.func->getName() + "'");
+                    res = false;
+                }
+            }
+        }
+
+        node.attr.val.value.type = decl->retType;
+        node.attr.val.isConstexpr = false;
+        return res;
     }
 
     bool ASTChecker::visit(CommaExpr& node)
     {
-        // TODO(Lab3-1): 实现逗号表达式的语义检查
-        // 依序访问各子表达式，结果为最后一个表达式的属性
-        (void)node;
-        TODO("Lab3-1: Implement CommaExpr semantic checking");
+        if (!node.exprs || node.exprs->empty()) return true;
+
+        bool res = true;
+        for (auto* e : *node.exprs)
+        {
+            if (!e) continue;
+            res &= apply(*this, *e);
+            node.attr.val = e->attr.val;
+        }
+        return res;
     }
 }  // namespace FE::AST
