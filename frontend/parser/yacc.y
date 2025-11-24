@@ -341,25 +341,11 @@ VAR_DECLARATOR:
         $$ = new VarDeclarator(new LeftValExpr(entry, dims, @1.begin.line, @1.begin.column), nullptr, @1.begin.line,
             @1.begin.column);
     }
-    | IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST {
-        auto dims = $4; // 已有更多维度
-        dims->insert(dims->begin(), new LiteralExpr(-1, @2.begin.line, @2.begin.column));
-        Entry* entry = Entry::getEntry($1);
-        $$ = new VarDeclarator(new LeftValExpr(entry, dims, @1.begin.line, @1.begin.column), nullptr, @1.begin.line,
-            @1.begin.column);
-    }
     | IDENT LBRACKET RBRACKET ASSIGN INITIALIZER {
         auto dims = new std::vector<ExprNode*>();
         dims->emplace_back(new LiteralExpr(-1, @2.begin.line, @2.begin.column));
         Entry* entry = Entry::getEntry($1);
         $$ = new VarDeclarator(new LeftValExpr(entry, dims, @1.begin.line, @1.begin.column), $5, @1.begin.line,
-            @1.begin.column);
-    }
-    | IDENT LBRACKET RBRACKET ARRAY_DIMENSION_EXPR_LIST ASSIGN INITIALIZER {
-        auto dims = $4;
-        dims->insert(dims->begin(), new LiteralExpr(-1, @2.begin.line, @2.begin.column));
-        Entry* entry = Entry::getEntry($1);
-        $$ = new VarDeclarator(new LeftValExpr(entry, dims, @1.begin.line, @1.begin.column), $6, @1.begin.line,
             @1.begin.column);
     }
     ;

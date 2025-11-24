@@ -2528,7 +2528,11 @@ switch (yykind)
     /// Constants.
     enum
     {
+<<<<<<< HEAD
       yylast_ = 506,     ///< Last index in yytable_.
+=======
+      yylast_ = 434,     ///< Last index in yytable_.
+>>>>>>> yacc二义性
       yynnts_ = 41,  ///< Number of nonterminal symbols.
       yyfinal_ = 67 ///< Termination state number.
     };
