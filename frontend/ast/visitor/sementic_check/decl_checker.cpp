@@ -30,25 +30,75 @@ namespace FE::AST
 
     bool ASTChecker::visit(VarDeclarator& node)
     {
-        // TODO(Lab3-1): 实现变量声明器的语义检查
-        // 访问左值表达式，同步属性，处理初始化器（如果有）
-        (void)node;
-        TODO("Lab3-1: Implement VarDeclarator semantic checking");
+        bool ok = true;
+
+        ASSERT(node.lval && "VarDeclarator without left value");
+        ok &= apply(*this, *node.lval);
+
+        node.attr.val.value.type  = node.lval->attr.val.value.type;
+        node.attr.val.isConstexpr = false;
+
+        if (node.init)
+        {
+            ok &= apply(*this, *node.init);
+        }
+
+        return ok;
     }
 
     bool ASTChecker::visit(ParamDeclarator& node)
     {
-        // TODO(Lab3-1): 实现函数形参的语义检查
-        // 检查形参重定义，处理数组形参的类型退化，将形参加入符号表
-        (void)node;
-        TODO("Lab3-1: Implement ParamDeclarator semantic checking");
+        Entry* entry = node.entry;
+
+        VarAttr attr(node.type, false, symTable.getScopeDepth());
+        auto*   exist = symTable.getSymbol(entry);
+        if (exist && exist->scopeLevel == attr.scopeLevel)
+        {
+            errors.push_back("Redefinition of parameter '" + entry->getName() + "'");
+            return false;
+        }
+
+        symTable.addSymbol(entry, attr);
+        node.attr.val.value.type  = node.type;
+        node.attr.val.isConstexpr = false;
+        return true;
     }
 
     bool ASTChecker::visit(VarDeclaration& node)
     {
-        // TODO(Lab3-1): 实现变量声明的语义检查
-        // 遍历声明列表，检查重定义，处理数组维度和初始化，将符号加入符号表
-        (void)node;
-        TODO("Lab3-1: Implement VarDeclaration semantic checking");
+        bool ok = true;
+
+        if (!node.decls) return true;
+
+        for (auto* decl : *node.decls)
+        {
+            if (!decl) continue;
+
+            Entry* entry = nullptr;
+            if (auto* lval = dynamic_cast<LeftValExpr*>(decl->lval))
+            {
+                entry = lval->entry;
+            }
+
+            if (entry)
+            {
+                VarAttr attr(node.type, node.isConstDecl, symTable.getScopeDepth());
+                auto*   exist = symTable.getSymbol(entry);
+                if (exist && exist->scopeLevel == attr.scopeLevel)
+                {
+                    errors.push_back("Redefinition of variable '" + entry->getName() + "'");
+                    ok = false;
+                }
+                else
+                {
+                    symTable.addSymbol(entry, attr);
+                    if (symTable.isGlobalScope()) glbSymbols[entry] = attr;
+                }
+            }
+
+            ok &= apply(*this, *decl);
+        }
+
+        return ok;
     }
 }  // namespace FE::AST

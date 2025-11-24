@@ -5,10 +5,25 @@ namespace FE::AST
 {
     bool ASTChecker::visit(Root& node)
     {
-        // TODO(Lab3-1): 实现根节点的语义检查
-        // 重置符号表，遍历所有顶层语句进行检查，确保存在main函数
-        (void)node;
-        TODO("Lab3-1: Implement Root node semantic checking");
+        symTable.reset();
+
+        bool ok = true;
+        if (auto* stmts = node.getStmts())
+        {
+            for (auto* s : *stmts)
+            {
+                if (!s) continue;
+                ok &= apply(*this, *s);
+            }
+        }
+
+        if (!mainExists)
+        {
+            errors.push_back("main function not defined");
+            ok = false;
+        }
+
+        return ok;
     }
 
     void ASTChecker::libFuncRegister()

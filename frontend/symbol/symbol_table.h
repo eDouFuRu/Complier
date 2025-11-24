@@ -6,20 +6,29 @@
 
 namespace FE::Sym
 {
-    class SymTable : public iSymTable<SymTable>
-    {
-        friend iSymTable<SymTable>;
+        class SymTable : public iSymTable<SymTable>
+        {
+                friend iSymTable<SymTable>;
 
-        void reset_impl();
+            private:
+                struct Scope
+                {
+                        std::map<Entry*, FE::AST::VarAttr> symbols;
+                };
 
-        void              addSymbol_impl(Entry* entry, FE::AST::VarAttr& attr);
-        FE::AST::VarAttr* getSymbol_impl(Entry* entry);
-        void              enterScope_impl();
-        void              exitScope_impl();
+                std::vector<Scope> scopes;
 
-        bool isGlobalScope_impl();
-        int  getScopeDepth_impl();
-    };
+            private:
+                void reset_impl();
+
+                void              addSymbol_impl(Entry* entry, FE::AST::VarAttr& attr);
+                FE::AST::VarAttr* getSymbol_impl(Entry* entry);
+                void              enterScope_impl();
+                void              exitScope_impl();
+
+                bool isGlobalScope_impl();
+                int  getScopeDepth_impl();
+        };
 }  // namespace FE::Sym
 
 #endif  // __FRONTEND_SYMBOL_SYMBOL_TABLE_H__
