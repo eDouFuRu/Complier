@@ -37,38 +37,60 @@ namespace ME
             auto* lval = dynamic_cast<FE::AST::LeftValExpr*>(decl->lval);
             if (!lval) continue;
             size_t ptrReg = getNewRegId();
-            insertAllocaInst(baseDt, ptrReg);
-            name2reg.addSymbol(lval->entry, ptrReg);
-            // 初始值
+            FE::AST::VarAttr varAttr = decl->attr.varAttr;
+            auto              dims    = normalizeArrayDims(&varAttr);
+            varAttr.arrayDims         = dims;
+
+            if (!dims.empty())
+                insertAllocaInst(baseDt, ptrReg, dims);
+            else
+                insertAllocaInst(baseDt, ptrReg);
+
+            if (lval->entry)
+            {
+                name2reg.addSymbol(lval->entry, ptrReg);
+                name2reg.setSymbolAttr(lval->entry, varAttr);
+            }
+
+            Operand* ptrOp = getRegOperand(ptrReg);
             if (decl->init)
             {
-                if (auto* initExpr = dynamic_cast<FE::AST::Initializer*>(decl->init))
+                if (!dims.empty())
+                {
+                    storeArrayInitializer(decl->init, ptrOp, baseDt, dims, m);
+                }
+                else if (auto* initExpr = dynamic_cast<FE::AST::Initializer*>(decl->init))
                 {
                     if (initExpr->init_val)
                     {
                         apply(*this, *initExpr->init_val, m);
-                        size_t initReg = getMaxReg();
-                        DataType initDt = convert(initExpr->init_val->attr.val.value.type);
+                        size_t   initReg = getMaxReg();
+                        DataType initDt  = convert(initExpr->init_val->attr.val.value.type);
                         if (initDt != baseDt)
                         {
                             auto insts = createTypeConvertInst(initDt, baseDt, initReg);
                             for (auto* inst : insts) insert(inst);
                             initReg = getMaxReg();
                         }
-                        insert(createStoreInst(baseDt, initReg, getRegOperand(ptrReg)));
-                        continue; // 已处理初始化
+                        insert(createStoreInst(baseDt, initReg, ptrOp));
                     }
                 }
             }
             else
             {
-                // 默认置零（标量）
-                size_t zeroReg = getNewRegId();
-                if (baseDt == DataType::F32)
-                    insert(createArithmeticF32Inst_ImmeAll(Operator::FADD, 0.0f, 0.0f, zeroReg));
+                if (!dims.empty())
+                {
+                    zeroInitializeMemory(ptrOp, baseDt, dims);
+                }
                 else
-                    insert(createArithmeticI32Inst_ImmeAll(Operator::ADD, 0, 0, zeroReg));
-                insert(createStoreInst(baseDt, zeroReg, getRegOperand(ptrReg)));
+                {
+                    size_t zeroReg = getNewRegId();
+                    if (baseDt == DataType::F32)
+                        insert(createArithmeticF32Inst_ImmeAll(Operator::FADD, 0.0f, 0.0f, zeroReg));
+                    else
+                        insert(createArithmeticI32Inst_ImmeAll(Operator::ADD, 0, 0, zeroReg));
+                    insert(createStoreInst(baseDt, zeroReg, ptrOp));
+                }
             }
         }
     }

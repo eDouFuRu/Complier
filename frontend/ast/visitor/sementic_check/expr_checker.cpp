@@ -15,12 +15,10 @@ namespace FE::AST
             return false;
         }
 
-        node.attr.val.value.type  = attr->type;
-        node.attr.val.isConstexpr = attr->isConstDecl && !attr->initList.empty();
-        if (node.attr.val.isConstexpr)
-        {
-            node.attr.val.value = attr->initList.front();
-        }
+        node.attr.val.value.type = attr->type;
+        bool isScalar            = attr->arrayDims.empty();
+        node.attr.val.isConstexpr = isScalar && attr->isConstDecl && !attr->initList.empty();
+        if (node.attr.val.isConstexpr) node.attr.val.value = attr->initList.front();
 
         return true;
     }

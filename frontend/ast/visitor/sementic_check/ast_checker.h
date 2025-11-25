@@ -148,6 +148,16 @@ namespace FE::AST
         ExprValue typeInfer(const ExprValue& operand, Operator op, const Node& node, bool& hasError);
         // 对二元表达式，若 lhs 与 rhs 的 isConstexpr 都为 true，则返回的 Value 也为编译期常量
         ExprValue typeInfer(const ExprValue& lhs, const ExprValue& rhs, Operator op, const Node& node, bool& hasError);
+
+      private:
+        bool extractArrayDims(std::vector<ExprNode*>* dimExprs, VarAttr& attr, bool allowFirstUnsized, int lineNum);
+        size_t   calcArraySize(const std::vector<int>& dims) const;
+        VarValue makeZeroValue(Type* type) const;
+        VarValue convertConstValue(const ExprValue& expr, Type* targetType) const;
+        void     flattenInitializer(InitDecl* init, std::vector<Initializer*>& leaves) const;
+        bool     finalizeFlexibleArrayDim(VarAttr& attr, size_t initializerCount, const std::string& name,
+          bool hasInitializer);
+        bool buildConstInitList(Type* baseType, InitDecl* init, VarAttr& attr, const std::string& name);
     };
 }  // namespace FE::AST
 

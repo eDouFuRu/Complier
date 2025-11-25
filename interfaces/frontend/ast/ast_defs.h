@@ -248,8 +248,9 @@ namespace FE::AST
     {
         Operator  op;
         ExprValue val;
+        VarAttr   varAttr;
 
-        NodeAttr(Operator o = Operator::UNK, const ExprValue& v = ExprValue()) : op(o), val(v) {}
+        NodeAttr(Operator o = Operator::UNK, const ExprValue& v = ExprValue()) : op(o), val(v), varAttr() {}
     };
 }  // namespace FE::AST
 

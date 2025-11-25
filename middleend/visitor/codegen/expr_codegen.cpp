@@ -4,26 +4,26 @@ namespace ME
 {
     void ASTCodeGen::visit(FE::AST::LeftValExpr& node, Module* m)
     {
-        (void)m;
-        auto* entry = node.entry;
-        // 局部变量：从 name2reg 映射找到其 alloca 指针寄存器
-        size_t regPtr = name2reg.getReg(entry);
-        Operand* ptrOp = nullptr;
-        if (regPtr != static_cast<size_t>(-1))
-        {
-            ptrOp = getRegOperand(regPtr);
-        }
-        else
-        {
-            // 全局变量
-            ptrOp = getGlobalOperand(entry->getName());
-        }
-        // 保存指针以便赋值时使用
+        Operand* ptrOp = materializeLValuePtr(node, m);
+        if (!ptrOp) return;
         lval2ptr[&node] = ptrOp;
-        // 加载值（标量）
-        if (node.attr.val.value.type && node.attr.val.value.type->getTypeGroup() == FE::AST::TypeGroup::BASIC)
+
+        const auto* attr     = getVarAttr(node.entry);
+        auto        dims     = normalizeArrayDims(attr);
+        bool        hasIndex = node.indices && !node.indices->empty();
+        bool        exprBasic = node.attr.val.value.type &&
+                         node.attr.val.value.type->getTypeGroup() == FE::AST::TypeGroup::BASIC;
+        bool attrBasic = false;
+        if (attr)
         {
-            DataType dt = convert(node.attr.val.value.type);
+            auto* baseType = stripPointerType(attr->type);
+            attrBasic      = baseType && baseType->getTypeGroup() == FE::AST::TypeGroup::BASIC;
+        }
+        bool needLoad = (dims.empty() || hasIndex) && (exprBasic || attrBasic);
+        if (needLoad)
+        {
+            DataType dt = deduceScalarDataType(attr, node.attr.val.value.type);
+            if (dt == DataType::UNK) dt = DataType::I32;
             size_t   reg = getNewRegId();
             insert(createLoadInst(dt, ptrOp, reg));
         }
@@ -62,21 +62,17 @@ namespace ME
 
     void ASTCodeGen::handleAssign(FE::AST::LeftValExpr& lhs, FE::AST::ExprNode& rhs, Module* m)
     {
-        (void)m;
-        // 计算 LHS 地址
-        Operand* ptrOp = nullptr;
-        size_t regPtr = name2reg.getReg(lhs.entry);
-        if (regPtr != static_cast<size_t>(-1))
-            ptrOp = getRegOperand(regPtr);
-        else
-            ptrOp = getGlobalOperand(lhs.entry->getName());
+        Operand* ptrOp = materializeLValuePtr(lhs, m);
+        if (!ptrOp) return;
 
         apply(*this, rhs, m);
         size_t rhsReg   = getMaxReg();
         auto*  rhsType  = rhs.attr.val.value.type;
         auto*  lhsType  = lhs.attr.val.value.type;
         DataType dtR    = convert(rhsType);
-        DataType dtL    = convert(lhsType);
+        const auto* lhsAttr = getVarAttr(lhs.entry);
+        DataType dtL    = deduceScalarDataType(lhsAttr, lhsType);
+        if (dtL == DataType::UNK) dtL = DataType::I32;
         size_t  finalRg = rhsReg;
         if (dtR != dtL)
         {

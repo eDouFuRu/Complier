@@ -1,5 +1,6 @@
 #include <middleend/visitor/codegen/ast_codegen.h>
 #include <debug.h>
+#include <algorithm>
 
 namespace ME
 {
@@ -65,6 +66,14 @@ namespace ME
             if (it == glbSymbols.end()) continue; // 非全局
             FE::AST::VarAttr attr = it->second;
             DataType          dt   = convert(attr.type);
+
+            if (!attr.arrayDims.empty())
+            {
+                if (attr.initList.empty()) attr.initList = it->second.initList;
+                attr.arrayDims = it->second.arrayDims;
+                m->globalVars.emplace_back(new GlbVarDeclInst(dt, entry->getName(), attr));
+                continue;
+            }
             // 常量初始化：如果有 init 且是 constexpr，取得值
             if (v->init)
             {
@@ -260,11 +269,216 @@ namespace ME
         return new AllocaInst(t, getRegOperand(ptrReg), dims);
     }
 
+    const FE::AST::VarAttr* ASTCodeGen::getVarAttr(FE::Sym::Entry* entry) const
+    {
+        if (!entry) return nullptr;
+        if (const auto* localAttr = name2reg.getAttr(entry)) return localAttr;
+        auto it = glbSymbols.find(entry);
+        if (it != glbSymbols.end()) return &it->second;
+        return nullptr;
+    }
+
+    std::vector<int> ASTCodeGen::normalizeArrayDims(const FE::AST::VarAttr* attr) const
+    {
+        std::vector<int> dims;
+        if (!attr) return dims;
+        dims = attr->arrayDims;
+        while (!dims.empty() && dims.front() <= 0) dims.erase(dims.begin());
+        return dims;
+    }
+
+    size_t ASTCodeGen::calcArrayElements(const std::vector<int>& dims) const
+    {
+        if (dims.empty()) return 0;
+        size_t total = 1;
+        for (int dim : dims)
+        {
+            if (dim <= 0) return 0;
+            total *= static_cast<size_t>(dim);
+        }
+        return total;
+    }
+
+    size_t ASTCodeGen::getDataTypeSize(DataType dt) const
+    {
+        switch (dt)
+        {
+            case DataType::I1: return 1;
+            case DataType::I32:
+            case DataType::F32: return 4;
+            default: return 4;
+        }
+    }
+
+    void ASTCodeGen::collectInitializerLeaves(
+        FE::AST::InitDecl* init, std::vector<FE::AST::Initializer*>& leaves) const
+    {
+        if (!init) return;
+        if (auto* single = dynamic_cast<FE::AST::Initializer*>(init))
+        {
+            leaves.push_back(single);
+            return;
+        }
+        if (auto* list = dynamic_cast<FE::AST::InitializerList*>(init))
+        {
+            if (!list->init_list) return;
+            for (auto* child : *list->init_list) collectInitializerLeaves(child, leaves);
+        }
+    }
+
+    std::vector<int> ASTCodeGen::linearIndexToMulti(size_t index, const std::vector<int>& dims) const
+    {
+        if (dims.empty()) return {};
+        std::vector<int> multi(dims.size(), 0);
+        std::vector<size_t> strides(dims.size(), 1);
+        for (int i = static_cast<int>(dims.size()) - 2; i >= 0; --i)
+            strides[i] = strides[i + 1] * static_cast<size_t>(dims[i + 1]);
+
+        size_t remainder = index;
+        for (size_t i = 0; i < dims.size(); ++i)
+        {
+            size_t stride = (i < strides.size()) ? strides[i] : 1;
+            if (stride == 0) stride = 1;
+            multi[i] = static_cast<int>(remainder / stride);
+            remainder %= stride;
+        }
+        return multi;
+    }
+
+    FE::AST::Type* ASTCodeGen::stripPointerType(FE::AST::Type* type)
+    {
+        auto* current = type;
+        while (current && current->getTypeGroup() == FE::AST::TypeGroup::POINTER)
+        {
+            auto* ptrType = dynamic_cast<FE::AST::PtrType*>(current);
+            if (!ptrType || ptrType->base == current) break;
+            current = ptrType->base;
+        }
+        return current;
+    }
+
+    DataType ASTCodeGen::deduceScalarDataType(const FE::AST::VarAttr* attr, FE::AST::Type* fallback)
+    {
+        auto resolveType = [&](FE::AST::Type* type) -> DataType {
+            FE::AST::Type* base = stripPointerType(type);
+            if (!base) return DataType::UNK;
+            DataType dt = convert(base);
+            if (dt == DataType::PTR) return DataType::UNK;
+            return dt;
+        };
+
+        if (attr)
+        {
+            DataType dt = resolveType(attr->type);
+            if (dt != DataType::UNK && dt != DataType::VOID) return dt;
+        }
+        if (fallback)
+        {
+            DataType dt = resolveType(fallback);
+            if (dt != DataType::UNK && dt != DataType::VOID) return dt;
+        }
+        return DataType::UNK;
+    }
+
+    Operand* ASTCodeGen::getArrayElementPtr(
+        Operand* basePtr, DataType elemType, const std::vector<int>& dims, const std::vector<int>& multiIdx)
+    {
+        std::vector<Operand*> idxOps;
+        if (!dims.empty()) idxOps.push_back(getImmeI32Operand(0));
+        for (int idx : multiIdx) idxOps.push_back(getImmeI32Operand(idx));
+        size_t gepReg = getNewRegId();
+        insert(createGEP_I32Inst(elemType, basePtr, dims, idxOps, gepReg));
+        return getRegOperand(gepReg);
+    }
+
+    void ASTCodeGen::zeroInitializeMemory(Operand* ptrOp, DataType elemType, const std::vector<int>& dims)
+    {
+        size_t totalElems = dims.empty() ? 1 : calcArrayElements(dims);
+        size_t bytes      = totalElems * getDataTypeSize(elemType);
+        if (bytes == 0) return;
+
+        CallInst::argList args;
+        args.emplace_back(DataType::PTR, ptrOp);
+        args.emplace_back(DataType::I8, getImmeI32Operand(0));
+        args.emplace_back(DataType::I32, getImmeI32Operand(static_cast<int>(bytes)));
+        args.emplace_back(DataType::I1, getImmeI32Operand(0));
+        insert(createCallInst(DataType::VOID, "llvm.memset.p0.i32", args));
+    }
+
+    void ASTCodeGen::storeArrayInitializer(
+        FE::AST::InitDecl* init, Operand* basePtr, DataType elemType, const std::vector<int>& dims, Module* m)
+    {
+        if (!init || dims.empty()) return;
+        zeroInitializeMemory(basePtr, elemType, dims);
+
+        std::vector<FE::AST::Initializer*> leaves;
+        collectInitializerLeaves(init, leaves);
+        size_t totalElems = calcArrayElements(dims);
+        size_t limit      = std::min(totalElems, leaves.size());
+
+        for (size_t i = 0; i < limit; ++i)
+        {
+            auto* leaf = leaves[i];
+            if (!leaf || !leaf->init_val) continue;
+            apply(*this, *leaf->init_val, m);
+            size_t   valReg = getMaxReg();
+            DataType valDt  = convert(leaf->init_val->attr.val.value.type);
+            if (valDt != elemType)
+            {
+                auto insts = createTypeConvertInst(valDt, elemType, valReg);
+                for (auto* inst : insts) insert(inst);
+                valReg = getMaxReg();
+            }
+            auto multiIdx = linearIndexToMulti(i, dims);
+            Operand* elemPtr = getArrayElementPtr(basePtr, elemType, dims, multiIdx);
+            insert(createStoreInst(elemType, valReg, elemPtr));
+        }
+    }
+
+    Operand* ASTCodeGen::materializeLValuePtr(FE::AST::LeftValExpr& node, Module* m)
+    {
+        Operand* ptrOp = nullptr;
+        size_t   regPtr = name2reg.getReg(node.entry);
+        if (regPtr != static_cast<size_t>(-1))
+            ptrOp = getRegOperand(regPtr);
+        else
+            ptrOp = getGlobalOperand(node.entry->getName());
+
+        auto* attr = getVarAttr(node.entry);
+        auto  dims = normalizeArrayDims(attr);
+
+        if (!node.indices || node.indices->empty()) return ptrOp;
+
+        std::vector<Operand*> idxOps;
+        if (!dims.empty()) idxOps.push_back(getImmeI32Operand(0));
+
+        for (auto* idxExpr : *node.indices)
+        {
+            if (!idxExpr) continue;
+            apply(*this, *idxExpr, m);
+            size_t   idxReg  = getMaxReg();
+            DataType idxType = convert(idxExpr->attr.val.value.type);
+            if (idxType != DataType::I32)
+            {
+                auto insts = createTypeConvertInst(idxType, DataType::I32, idxReg);
+                for (auto* inst : insts) insert(inst);
+                idxReg = getMaxReg();
+            }
+            idxOps.push_back(getRegOperand(idxReg));
+        }
+
+        size_t   gepReg   = getNewRegId();
+        DataType elemType = deduceScalarDataType(attr, node.attr.val.value.type);
+        if (elemType == DataType::UNK) elemType = DataType::I32;
+        insert(createGEP_I32Inst(elemType, ptrOp, dims, idxOps, gepReg));
+        return getRegOperand(gepReg);
+    }
+
     std::list<Instruction*> ASTCodeGen::createTypeConvertInst(DataType from, DataType to, size_t srcReg)
     {
         if (from == to) return {};
-        ASSERT((from == DataType::I1) || (from == DataType::I32) || (from == DataType::F32));
-        ASSERT((to == DataType::I1) || (to == DataType::I32) || (to == DataType::F32));
+        if (!((from == DataType::I1) || (from == DataType::I32) || (from == DataType::F32))) return {};
+        if (!((to == DataType::I1) || (to == DataType::I32) || (to == DataType::F32))) return {};
 
         std::list<Instruction*> insts;
 

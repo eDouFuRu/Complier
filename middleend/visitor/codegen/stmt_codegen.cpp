@@ -45,7 +45,18 @@ namespace ME
                 DataType pt = convert(paramInfo.type);
                 size_t   ptrReg = getNewRegId();
                 insertAllocaInst(pt, ptrReg);
-                if (paramInfo.entry) name2reg.addSymbol(paramInfo.entry, ptrReg);
+                if (paramInfo.entry)
+                {
+                    name2reg.addSymbol(paramInfo.entry, ptrReg);
+                    FE::AST::VarAttr attr = (node.params && idx < node.params->size() && (*node.params)[idx])
+                                                ? (*node.params)[idx]->attr.varAttr
+                                                : FE::AST::VarAttr(paramInfo.type);
+                    attr.type = paramInfo.type;
+                    auto dims = attr.arrayDims;
+                    while (!dims.empty() && dims.front() <= 0) dims.erase(dims.begin());
+                    attr.arrayDims = dims;
+                    name2reg.setSymbolAttr(paramInfo.entry, attr);
+                }
                 if (idx < argValueRegs.size()) insert(createStoreInst(pt, argValueRegs[idx], getRegOperand(ptrReg)));
                 ++idx;
             }

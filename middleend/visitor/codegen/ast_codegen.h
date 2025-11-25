@@ -60,6 +60,7 @@ namespace ME
             struct Scope
             {
                 std::map<FE::Sym::Entry*, size_t> sym2Reg;
+              std::map<FE::Sym::Entry*, FE::AST::VarAttr> sym2Attr;
                 Scope*                            parent;
 
                 Scope(Scope* parent = nullptr) : sym2Reg(), parent(parent) {}
@@ -82,6 +83,10 @@ namespace ME
 
           public:
             void   addSymbol(FE::Sym::Entry* entry, size_t reg) { curScope->sym2Reg[entry] = reg; }
+            void   setSymbolAttr(FE::Sym::Entry* entry, const FE::AST::VarAttr& attr)
+            {
+                curScope->sym2Attr[entry] = attr;
+            }
             size_t getReg(FE::Sym::Entry* entry)
             {
                 Scope* scope = curScope;
@@ -92,6 +97,17 @@ namespace ME
                 }
                 return static_cast<size_t>(-1);
             }
+              const FE::AST::VarAttr* getAttr(FE::Sym::Entry* entry) const
+              {
+                Scope* scope = curScope;
+                while (scope)
+                {
+                  auto it = scope->sym2Attr.find(entry);
+                  if (it != scope->sym2Attr.end()) return &it->second;
+                  scope = scope->parent;
+                }
+                return nullptr;
+              }
 
             void enterScope() { curScope = new Scope(curScope); }
             void exitScope()
@@ -200,6 +216,21 @@ namespace ME
         void     handleUnaryCalc(FE::AST::ExprNode& node, FE::AST::Operator uop, Block* block, Module* m);
         void     handleBinaryCalc(
                 FE::AST::ExprNode& lhs, FE::AST::ExprNode& rhs, FE::AST::Operator bop, Block* block, Module* m);
+        const FE::AST::VarAttr* getVarAttr(FE::Sym::Entry* entry) const;
+        std::vector<int>        normalizeArrayDims(const FE::AST::VarAttr* attr) const;
+        size_t                  calcArrayElements(const std::vector<int>& dims) const;
+        size_t                  getDataTypeSize(DataType dt) const;
+        void                    collectInitializerLeaves(FE::AST::InitDecl* init,
+                               std::vector<FE::AST::Initializer*>& leaves) const;
+        Operand* materializeLValuePtr(FE::AST::LeftValExpr& node, Module* m);
+        void     zeroInitializeMemory(Operand* ptrOp, DataType elemType, const std::vector<int>& dims);
+        void     storeArrayInitializer(FE::AST::InitDecl* init, Operand* basePtr, DataType elemType,
+                               const std::vector<int>& dims, Module* m);
+        Operand* getArrayElementPtr(Operand* basePtr, DataType elemType, const std::vector<int>& dims,
+                               const std::vector<int>& multiIdx);
+        std::vector<int> linearIndexToMulti(size_t index, const std::vector<int>& dims) const;
+        FE::AST::Type* stripPointerType(FE::AST::Type* type);
+        DataType       deduceScalarDataType(const FE::AST::VarAttr* attr, FE::AST::Type* fallback);
 
       private:
         LoadInst* createLoadInst(DataType t, Operand* ptr, size_t resReg);
