@@ -479,7 +479,8 @@ namespace ME
         }
 
         std::vector<Operand*> idxOps;
-        if (!dims.empty()) idxOps.push_back(getImmeI32Operand(0));
+        bool needLeadingZero = !attrIsPointer && !dims.empty();
+        if (needLeadingZero) idxOps.push_back(getImmeI32Operand(0));
 
         for (auto* idxExpr : *node.indices)
         {
