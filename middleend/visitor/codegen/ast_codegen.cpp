@@ -50,22 +50,75 @@ namespace ME
 
     void ASTCodeGen::handleGlobalVarDecl(FE::AST::VarDeclStmt* decls, Module* m)
     {
-        // TODO(Lab 3-2): 生成全局变量声明 IR（支持标量与数组的初值）
-        (void)decls;
-        (void)m;
-        TODO("Lab3-2: Implement global var declaration IR generation");
+        if (!decls) return;
+        // 基础实现：仅支持标量 int / float，默认零初始化或常量初始化
+        if (!decls->decl) return;
+        auto* varDecl = decls->decl;
+        if (!varDecl->decls) return;
+        for (auto* v : *varDecl->decls)
+        {
+            if (!v) continue;
+            auto* lval = dynamic_cast<FE::AST::LeftValExpr*>(v->lval);
+            if (!lval) continue;
+            auto* entry = lval->entry;
+            auto  it    = glbSymbols.find(entry);
+            if (it == glbSymbols.end()) continue; // 非全局
+            FE::AST::VarAttr attr = it->second;
+            DataType          dt   = convert(attr.type);
+            // 常量初始化：如果有 init 且是 constexpr，取得值
+            if (v->init)
+            {
+                if (auto* initExpr = dynamic_cast<FE::AST::Initializer*>(v->init))
+                {
+                    if (initExpr->init_val && initExpr->init_val->attr.val.isConstexpr)
+                    {
+                        auto baseT = initExpr->init_val->attr.val.value.type->getBaseType();
+                        if (baseT == FE::AST::Type_t::INT || baseT == FE::AST::Type_t::LL)
+                        {
+                            int imm = initExpr->init_val->attr.val.value.getInt();
+                            m->globalVars.emplace_back(new GlbVarDeclInst(dt, entry->getName(), getImmeI32Operand(imm)));
+                            continue;
+                        }
+                        else if (baseT == FE::AST::Type_t::FLOAT)
+                        {
+                            float fimm = initExpr->init_val->attr.val.value.getFloat();
+                            m->globalVars.emplace_back(new GlbVarDeclInst(dt, entry->getName(), getImmeF32Operand(fimm)));
+                            continue;
+                        }
+                    }
+                }
+            }
+            // 默认零初始化
+            if (dt == DataType::F32)
+                m->globalVars.emplace_back(new GlbVarDeclInst(dt, entry->getName(), getImmeF32Operand(0.0f)));
+            else
+                m->globalVars.emplace_back(new GlbVarDeclInst(dt, entry->getName(), getImmeI32Operand(0)));
+        }
     }
 
     void ASTCodeGen::visit(FE::AST::Root& node, Module* m)
     {
         // 示例：注册库函数
         libFuncRegister(m);
-
-        // TODO(Lab 3-2): 生成模块级 IR
-        // 处理顶层语句：全局变量声明、函数定义等
-        (void)node;
-        (void)m;
-        TODO("Lab3-2: Implement Root IR generation");
+        // 遍历 Root 顶层语句
+        if (node.getStmts())
+        {
+            for (auto* s : *node.getStmts())
+            {
+                if (!s) continue;
+                // 全局变量声明
+                if (auto* vd = dynamic_cast<FE::AST::VarDeclStmt*>(s))
+                {
+                    handleGlobalVarDecl(vd, m);
+                }
+            }
+            // 第二轮处理函数定义（避免在变量声明时进入函数环境）
+            for (auto* s : *node.getStmts())
+            {
+                if (!s) continue;
+                if (auto* fd = dynamic_cast<FE::AST::FuncDeclStmt*>(s)) apply(*this, *fd, m);
+            }
+        }
     }
 
     LoadInst* ASTCodeGen::createLoadInst(DataType t, Operand* ptr, size_t resReg)

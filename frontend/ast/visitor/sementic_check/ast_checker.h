@@ -11,6 +11,17 @@
 
 namespace FE::AST
 {
+  struct FuncParamInfo
+  {
+    FE::Sym::Entry* entry;
+    Type*           type;
+    bool            isPointer;
+
+    FuncParamInfo(FE::Sym::Entry* e = nullptr, Type* t = nullptr, bool ptr = false)
+      : entry(e), type(t), isPointer(ptr)
+    {}
+  };
+
     /*
      * Lab 3-1: 语义分析器 (Semantic Analyzer)
      *
@@ -39,9 +50,10 @@ namespace FE::AST
     class ASTChecker : public Checker_t
     {
       private:
-        FE::Sym::SymTable                        symTable;
-        std::map<FE::Sym::Entry*, VarAttr>       glbSymbols;
-        std::map<FE::Sym::Entry*, FuncDeclStmt*> funcDecls;
+        FE::Sym::SymTable                                         symTable;
+        std::map<FE::Sym::Entry*, VarAttr>                        glbSymbols;
+        std::map<FE::Sym::Entry*, FuncDeclStmt*>                  funcDecls;
+        std::map<FE::Sym::Entry*, std::vector<FuncParamInfo>>     funcParams;
 
         bool mainExists;
 
@@ -90,8 +102,9 @@ namespace FE::AST
         }
 
       public:
-        const std::map<FE::Sym::Entry*, VarAttr>&       getGlbSymbols() const { return glbSymbols; }
-        const std::map<FE::Sym::Entry*, FuncDeclStmt*>& getFuncDecls() const { return funcDecls; }
+        const std::map<FE::Sym::Entry*, VarAttr>&               getGlbSymbols() const { return glbSymbols; }
+        const std::map<FE::Sym::Entry*, FuncDeclStmt*>&         getFuncDecls() const { return funcDecls; }
+        const std::map<FE::Sym::Entry*, std::vector<FuncParamInfo>>& getFuncParams() const { return funcParams; }
 
       private:
         // Basic AST nodes

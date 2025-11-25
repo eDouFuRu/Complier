@@ -4,11 +4,29 @@ namespace ME
 {
     void ASTCodeGen::visit(FE::AST::LeftValExpr& node, Module* m)
     {
-        // TODO(Lab 3-2): 生成左值表达式的取址/取值 IR
-        // 查找变量位置（全局或局部），处理数组下标/GEP，必要时发出load
-        (void)node;
         (void)m;
-        TODO("Lab3-2: Implement LeftValExpr IR generation");
+        auto* entry = node.entry;
+        // 局部变量：从 name2reg 映射找到其 alloca 指针寄存器
+        size_t regPtr = name2reg.getReg(entry);
+        Operand* ptrOp = nullptr;
+        if (regPtr != static_cast<size_t>(-1))
+        {
+            ptrOp = getRegOperand(regPtr);
+        }
+        else
+        {
+            // 全局变量
+            ptrOp = getGlobalOperand(entry->getName());
+        }
+        // 保存指针以便赋值时使用
+        lval2ptr[&node] = ptrOp;
+        // 加载值（标量）
+        if (node.attr.val.value.type && node.attr.val.value.type->getTypeGroup() == FE::AST::TypeGroup::BASIC)
+        {
+            DataType dt = convert(node.attr.val.value.type);
+            size_t   reg = getNewRegId();
+            insert(createLoadInst(dt, ptrOp, reg));
+        }
     }
 
     void ASTCodeGen::visit(FE::AST::LiteralExpr& node, Module* m)
@@ -39,61 +57,176 @@ namespace ME
 
     void ASTCodeGen::visit(FE::AST::UnaryExpr& node, Module* m)
     {
-        // TODO(Lab 3-2): 生成一元运算的 IR（访问操作数、必要的类型转换、发出运算指令）
-        (void)node;
-        (void)m;
-        TODO("Lab3-2: Implement UnaryExpr IR generation");
+        handleUnaryCalc(*node.expr, node.op, curBlock, m);
     }
 
     void ASTCodeGen::handleAssign(FE::AST::LeftValExpr& lhs, FE::AST::ExprNode& rhs, Module* m)
     {
-        // TODO(Lab 3-2): 生成赋值语句的 IR（计算右值、类型转换、store 到左值地址）
-        (void)lhs;
-        (void)rhs;
         (void)m;
-        TODO("Lab3-2: Implement assignment IR generation");
+        // 计算 LHS 地址
+        Operand* ptrOp = nullptr;
+        size_t regPtr = name2reg.getReg(lhs.entry);
+        if (regPtr != static_cast<size_t>(-1))
+            ptrOp = getRegOperand(regPtr);
+        else
+            ptrOp = getGlobalOperand(lhs.entry->getName());
+
+        apply(*this, rhs, m);
+        size_t rhsReg   = getMaxReg();
+        auto*  rhsType  = rhs.attr.val.value.type;
+        auto*  lhsType  = lhs.attr.val.value.type;
+        DataType dtR    = convert(rhsType);
+        DataType dtL    = convert(lhsType);
+        size_t  finalRg = rhsReg;
+        if (dtR != dtL)
+        {
+            auto convInsts = createTypeConvertInst(dtR, dtL, rhsReg);
+            for (auto* inst : convInsts) insert(inst);
+            finalRg = getMaxReg();
+        }
+        insert(createStoreInst(dtL, finalRg, ptrOp));
+        // 赋值表达式结果：从 lhs 重新 load
+        size_t resReg = getNewRegId();
+        insert(createLoadInst(dtL, ptrOp, resReg));
     }
     void ASTCodeGen::handleLogicalAnd(
         FE::AST::BinaryExpr& node, FE::AST::ExprNode& lhs, FE::AST::ExprNode& rhs, Module* m)
     {
-        // TODO(Lab 3-2): 生成短路与的基本块与条件分支
-        (void)node;
-        (void)lhs;
-        (void)rhs;
-        (void)m;
-        TODO("Lab3-2: Implement logical AND codegen");
+        (void)node; (void)m;
+        // 当前块中计算 lhs
+        size_t predFalse = curBlock->blockId;
+        apply(*this, lhs, m);
+        size_t lhsReg  = getMaxReg();
+        DataType lhsTy = convert(lhs.attr.val.value.type);
+        // 转换为 i1
+        if (lhsTy != DataType::I1)
+        {
+            auto insts = createTypeConvertInst(lhsTy, DataType::I1, lhsReg);
+            for (auto* inst : insts) insert(inst);
+            lhsReg = getMaxReg();
+        }
+        // 创建 RHS 与结束块
+        Block* rhsBlock = createBlock();
+        Block* endBlock = createBlock();
+        size_t rhsLabel = rhsBlock->blockId;
+        size_t endLabel = endBlock->blockId;
+        insert(createBranchInst(lhsReg, rhsLabel, endLabel));
+        // 进入 RHS
+        enterBlock(rhsLabel);
+        apply(*this, rhs, m);
+        size_t rhsReg  = getMaxReg();
+        DataType rhsTy = convert(rhs.attr.val.value.type);
+        if (rhsTy != DataType::I1)
+        {
+            auto insts = createTypeConvertInst(rhsTy, DataType::I1, rhsReg);
+            for (auto* inst : insts) insert(inst);
+            rhsReg = getMaxReg();
+        }
+        insert(createBranchInst(rhsReg, endLabel, endLabel));
+        // 汇合块
+        enterBlock(endLabel);
+        size_t phiRes = getNewRegId();
+        auto*  phi    = new PhiInst(DataType::I1, getRegOperand(phiRes));
+        phi->addIncoming(getImmeI32Operand(0), getLabelOperand(predFalse));
+        phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsLabel));
+        insert(phi);
     }
     void ASTCodeGen::handleLogicalOr(
         FE::AST::BinaryExpr& node, FE::AST::ExprNode& lhs, FE::AST::ExprNode& rhs, Module* m)
     {
-        // TODO(Lab 3-2): 生成短路或的基本块与条件分支
-        (void)node;
-        (void)lhs;
-        (void)rhs;
-        (void)m;
-        TODO("Lab3-2: Implement logical OR codegen");
+        (void)node; (void)m;
+        size_t predTrue = curBlock->blockId;
+        apply(*this, lhs, m);
+        size_t lhsReg  = getMaxReg();
+        DataType lhsTy = convert(lhs.attr.val.value.type);
+        if (lhsTy != DataType::I1)
+        {
+            auto insts = createTypeConvertInst(lhsTy, DataType::I1, lhsReg);
+            for (auto* inst : insts) insert(inst);
+            lhsReg = getMaxReg();
+        }
+        Block* rhsBlock = createBlock();
+        Block* endBlock = createBlock();
+        size_t rhsLabel = rhsBlock->blockId;
+        size_t endLabel = endBlock->blockId;
+        // 如果 lhs 为真直接跳 end（结果为真），否则进入 rhs
+        insert(createBranchInst(lhsReg, endLabel, rhsLabel));
+        enterBlock(rhsLabel);
+        apply(*this, rhs, m);
+        size_t rhsReg  = getMaxReg();
+        DataType rhsTy = convert(rhs.attr.val.value.type);
+        if (rhsTy != DataType::I1)
+        {
+            auto insts = createTypeConvertInst(rhsTy, DataType::I1, rhsReg);
+            for (auto* inst : insts) insert(inst);
+            rhsReg = getMaxReg();
+        }
+        insert(createBranchInst(rhsReg, endLabel, endLabel));
+        enterBlock(endLabel);
+        size_t phiRes = getNewRegId();
+        auto*  phi    = new PhiInst(DataType::I1, getRegOperand(phiRes));
+        phi->addIncoming(getRegOperand(lhsReg), getLabelOperand(predTrue));
+        phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsLabel));
+        insert(phi);
     }
     void ASTCodeGen::visit(FE::AST::BinaryExpr& node, Module* m)
     {
-        // TODO(Lab 3-2): 生成二元表达式 IR（含赋值、逻辑与/或、算术/比较）
-        (void)node;
-        (void)m;
-        TODO("Lab3-2: Implement BinaryExpr IR generation");
+        if (node.op == FE::AST::Operator::ASSIGN)
+        {
+            auto* lhs = dynamic_cast<FE::AST::LeftValExpr*>(node.lhs);
+            if (!lhs) return; // 非法赋值忽略
+            handleAssign(*lhs, *node.rhs, m);
+            return;
+        }
+        if (node.op == FE::AST::Operator::AND)
+        {
+            handleLogicalAnd(node, *node.lhs, *node.rhs, m);
+            return;
+        }
+        if (node.op == FE::AST::Operator::OR)
+        {
+            handleLogicalOr(node, *node.lhs, *node.rhs, m);
+            return;
+        }
+        // 常规算术/比较
+        handleBinaryCalc(*node.lhs, *node.rhs, node.op, curBlock, m);
     }
 
     void ASTCodeGen::visit(FE::AST::CallExpr& node, Module* m)
     {
-        // TODO(Lab 3-2): 生成函数调用 IR（准备参数、可选返回寄存器、发出call）
-        (void)node;
         (void)m;
-        TODO("Lab3-2: Implement CallExpr IR generation");
+        auto fIt = funcDecls.find(node.func);
+        DataType retT = DataType::VOID;
+        std::vector<CallInst::argPair> args;
+        if (node.args)
+        {
+            for (auto* a : *node.args)
+            {
+                apply(*this, *a, m);
+                size_t reg = getMaxReg();
+                DataType at = convert(a->attr.val.value.type);
+                args.emplace_back(at, getRegOperand(reg));
+            }
+        }
+        if (fIt != funcDecls.end()) retT = convert(fIt->second->retType);
+        size_t resReg = 0;
+        Operand* resOp = nullptr;
+        if (retT != DataType::VOID)
+        {
+            resReg = getNewRegId();
+            resOp  = getRegOperand(resReg);
+        }
+        insert(new CallInst(retT, node.func->getName(), args, resOp));
     }
 
     void ASTCodeGen::visit(FE::AST::CommaExpr& node, Module* m)
     {
-        // TODO(Lab 3-2): 依序生成逗号表达式每个子表达式的 IR
-        (void)node;
         (void)m;
-        TODO("Lab3-2: Implement CommaExpr IR generation");
+        if (!node.exprs) return;
+        for (auto* e : *node.exprs)
+        {
+            if (!e) continue;
+            apply(*this, *e, m);
+        }
     }
 }  // namespace ME

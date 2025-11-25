@@ -6,6 +6,7 @@
 #include <frontend/ast/decl.h>
 #include <frontend/ast/expr.h>
 #include <frontend/ast/stmt.h>
+#include <frontend/ast/visitor/sementic_check/ast_checker.h>
 #include <middleend/ir_defs.h>
 #include <middleend/module/ir_module.h>
 #include <debug.h>
@@ -45,10 +46,13 @@ namespace ME
         friend struct BinaryOperators;
 
       private:
-        const std::map<FE::Sym::Entry*, FE::AST::VarAttr>&       glbSymbols;
-        const std::map<FE::Sym::Entry*, FE::AST::FuncDeclStmt*>& funcDecls;
+        const std::map<FE::Sym::Entry*, FE::AST::VarAttr>&               glbSymbols;
+        const std::map<FE::Sym::Entry*, FE::AST::FuncDeclStmt*>&         funcDecls;
+        const std::map<FE::Sym::Entry*, std::vector<FE::AST::FuncParamInfo>>& funcParams;
         Function*                                                curFunc;
         Block*                                                   curBlock;
+        // 循环标签栈：用于 break / continue 的目标基本块定位 (start: 条件/步进入口, end: 退出块)
+        std::vector<std::pair<size_t, size_t>> loopLabelStack;
         class RegTab
         {
           public:
@@ -103,9 +107,11 @@ namespace ME
 
       public:
         ASTCodeGen(const std::map<FE::Sym::Entry*, FE::AST::VarAttr>& glbSymbols,
-            const std::map<FE::Sym::Entry*, FE::AST::FuncDeclStmt*>&  funcDecls)
+            const std::map<FE::Sym::Entry*, FE::AST::FuncDeclStmt*>& funcDecls,
+            const std::map<FE::Sym::Entry*, std::vector<FE::AST::FuncParamInfo>>& funcParams)
             : glbSymbols(glbSymbols),
               funcDecls(funcDecls),
+              funcParams(funcParams),
               curFunc(nullptr),
               curBlock(nullptr),
               name2reg(),
@@ -165,6 +171,12 @@ namespace ME
         size_t getMaxLabel() { return curFunc->getMaxLabel(); }
         size_t getNewRegId() { return curFunc->getNewRegId(); }
         void   insert(Instruction* inst) { curBlock->insertBack(inst); }
+
+        void pushLoopLabels(size_t startLabel, size_t endLabel) { loopLabelStack.emplace_back(startLabel, endLabel); }
+        void popLoopLabels() { if (!loopLabelStack.empty()) loopLabelStack.pop_back(); }
+        bool inLoop() const { return !loopLabelStack.empty(); }
+        size_t curLoopStart() const { return loopLabelStack.back().first; }
+        size_t curLoopEnd() const { return loopLabelStack.back().second; }
 
       private:
         DataType convert(FE::AST::Type* at);

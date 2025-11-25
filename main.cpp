@@ -303,7 +303,7 @@ int main(int argc, char** argv)
          * - 可先实现字面量、简单算术与顺序语句, 再逐步支持数组与控制流
          * - 通过 -llvm 输出验证 IR 是否符合预期
          */
-        ME::ASTCodeGen codegen(checker.getGlbSymbols(), checker.getFuncDecls());
+        ME::ASTCodeGen codegen(checker.getGlbSymbols(), checker.getFuncDecls(), checker.getFuncParams());
         ME::Module     m;
 
         apply(codegen, *ast, &m);

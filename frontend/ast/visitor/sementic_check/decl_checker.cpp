@@ -41,6 +41,12 @@ namespace FE::AST
         if (node.init)
         {
             ok &= apply(*this, *node.init);
+
+            if (node.init->attr.val.value.type == voidType)
+            {
+                errors.push_back("Initializer has void type at line " + std::to_string(node.line_num));
+                ok = false;
+            }
         }
 
         return ok;
@@ -75,11 +81,9 @@ namespace FE::AST
             if (!decl) continue;
 
             Entry* entry = nullptr;
-            if (auto* lval = dynamic_cast<LeftValExpr*>(decl->lval))
-            {
-                entry = lval->entry;
-            }
+            if (auto* lval = dynamic_cast<LeftValExpr*>(decl->lval)) entry = lval->entry;
 
+            VarAttr* storedAttr = nullptr;
             if (entry)
             {
                 VarAttr attr(node.type, node.isConstDecl, symTable.getScopeDepth());
@@ -88,15 +92,42 @@ namespace FE::AST
                 {
                     errors.push_back("Redefinition of variable '" + entry->getName() + "'");
                     ok = false;
+                    continue;
                 }
-                else
-                {
-                    symTable.addSymbol(entry, attr);
-                    if (symTable.isGlobalScope()) glbSymbols[entry] = attr;
-                }
+
+                symTable.addSymbol(entry, attr);
+                storedAttr = symTable.getSymbol(entry);
             }
 
             ok &= apply(*this, *decl);
+
+            if (!entry || !storedAttr) continue;
+
+            if (node.isConstDecl)
+            {
+                if (!decl->init)
+                {
+                    errors.push_back("Const variable '" + entry->getName() + "' must have an initializer");
+                    ok = false;
+                }
+                else if (auto* init = dynamic_cast<Initializer*>(decl->init))
+                {
+                    ExprNode* initExpr = init->init_val;
+                    if (!initExpr || !initExpr->attr.val.isConstexpr)
+                    {
+                        errors.push_back("Const variable '" + entry->getName() +
+                            "' must be initialized with a constant expression");
+                        ok = false;
+                    }
+                    else
+                    {
+                        storedAttr->initList.clear();
+                        storedAttr->initList.push_back(initExpr->attr.val.value);
+                    }
+                }
+            }
+
+            if (symTable.isGlobalScope()) glbSymbols[entry] = *storedAttr;
         }
 
         return ok;

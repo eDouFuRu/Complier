@@ -23,7 +23,16 @@ namespace ME
     {
         if (!at) return DataType::UNK;
         if (at->getTypeGroup() == FE::AST::TypeGroup::POINTER) return DataType::PTR;
-        return at2dt[static_cast<size_t>(at->getBaseType())];
+        auto base = at->getBaseType();
+        switch (base)
+        {
+            case FE::AST::Type_t::BOOL: return DataType::I1;
+            case FE::AST::Type_t::INT: return DataType::I32;
+            case FE::AST::Type_t::LL: return DataType::I32;
+            case FE::AST::Type_t::FLOAT: return DataType::F32;
+            case FE::AST::Type_t::VOID: return DataType::VOID;
+            default: return DataType::UNK;
+        }
     }
 
     struct UnaryOperators

@@ -17,6 +17,10 @@ namespace FE::AST
 
         node.attr.val.value.type  = attr->type;
         node.attr.val.isConstexpr = attr->isConstDecl && !attr->initList.empty();
+        if (node.attr.val.isConstexpr)
+        {
+            node.attr.val.value = attr->initList.front();
+        }
 
         return true;
     }
@@ -34,6 +38,13 @@ namespace FE::AST
     {
         bool ok = apply(*this, *node.expr);
         if (!ok) return false;
+
+        Type* operandType = node.expr->attr.val.value.type;
+        if (!operandType || operandType == voidType)
+        {
+            errors.push_back("Unary operator applied to void operand at line " + std::to_string(node.line_num));
+            return false;
+        }
 
         bool      hasError = false;
         ExprValue ev       = typeInfer(node.expr->attr.val, node.op, node, hasError);
@@ -55,6 +66,9 @@ namespace FE::AST
         ok &= apply(*this, *node.rhs);
         if (!ok) return false;
 
+        auto* lhsType = node.lhs->attr.val.value.type;
+        auto* rhsType = node.rhs->attr.val.value.type;
+
         // 赋值单独处理：左边必须是 LeftValExpr
         if (node.op == Operator::ASSIGN)
         {
@@ -65,6 +79,19 @@ namespace FE::AST
                     std::to_string(node.line_num));
                 return false;
             }
+            if (!rhsType || rhsType == voidType)
+            {
+                errors.push_back("Right-hand side of assignment has void type at line " +
+                    std::to_string(node.line_num));
+                return false;
+            }
+        }
+
+        if ((node.op != Operator::ASSIGN) &&
+            ((lhsType && lhsType == voidType) || (rhsType && rhsType == voidType)))
+        {
+            errors.push_back("Binary operator applied to void operand at line " + std::to_string(node.line_num));
+            return false;
         }
 
         bool      hasError = false;
@@ -106,10 +133,19 @@ namespace FE::AST
 
         if (node.args)
         {
-            for (auto* arg : *node.args)
+            for (size_t idx = 0; idx < node.args->size(); ++idx)
             {
+                auto* arg = (*node.args)[idx];
                 if (!arg) continue;
                 ok &= apply(*this, *arg);
+
+                Type* argType = arg->attr.val.value.type;
+                if (!argType || argType == voidType)
+                {
+                    errors.push_back("Argument " + std::to_string(idx + 1) + " of function '" + entry->getName() +
+                        "' has void type");
+                    ok = false;
+                }
             }
         }
 
