@@ -177,6 +177,12 @@ namespace ME
         bool inLoop() const { return !loopLabelStack.empty(); }
         size_t curLoopStart() const { return loopLabelStack.back().first; }
         size_t curLoopEnd() const { return loopLabelStack.back().second; }
+        bool blockNeedsTerminator(Block* block) const
+        {
+          if (!block) return false;
+          if (block->insts.empty()) return true;
+          return !block->insts.back()->isTerminator();
+        }
 
       private:
         DataType convert(FE::AST::Type* at);

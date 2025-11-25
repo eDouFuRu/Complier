@@ -52,7 +52,7 @@ namespace ME
         // 函数体
         if (node.body) apply(*this, *node.body, m);
         // 如果最后一个块没有 terminator，补齐默认 ret
-        if (!curBlock->insts.empty() && !curBlock->insts.back()->isTerminator())
+        if (blockNeedsTerminator(curBlock))
         {
             if (retT == DataType::VOID)
                 insert(createRetInst());
@@ -139,7 +139,7 @@ namespace ME
         // 体块
         enterBlock(bodyLabel);
         if (node.body) apply(*this, *node.body, m);
-        if (curBlock && (!curBlock->insts.empty() && !curBlock->insts.back()->isTerminator()))
+        if (curBlock && blockNeedsTerminator(curBlock))
             insert(createBranchInst(condLabel));
         // 退出块
         enterBlock(endLabel);
@@ -168,13 +168,13 @@ namespace ME
         // then
         enterBlock(thenLabel);
         if (node.thenStmt) apply(*this, *node.thenStmt, m);
-        if (!curBlock->insts.empty() && !curBlock->insts.back()->isTerminator()) insert(createBranchInst(endLabel));
+        if (blockNeedsTerminator(curBlock)) insert(createBranchInst(endLabel));
         // else
         if (elseBlock)
         {
             enterBlock(elseLabel);
             apply(*this, *node.elseStmt, m);
-            if (!curBlock->insts.empty() && !curBlock->insts.back()->isTerminator()) insert(createBranchInst(endLabel));
+            if (blockNeedsTerminator(curBlock)) insert(createBranchInst(endLabel));
         }
         // end
         enterBlock(endLabel);
@@ -230,11 +230,11 @@ namespace ME
         // body
         enterBlock(bodyLabel);
         if (node.body) apply(*this, *node.body, m);
-        if (!curBlock->insts.empty() && !curBlock->insts.back()->isTerminator()) insert(createBranchInst(stepLabel));
+        if (blockNeedsTerminator(curBlock)) insert(createBranchInst(stepLabel));
         // step
         enterBlock(stepLabel);
         if (node.step) apply(*this, *node.step, m);
-        if (!curBlock->insts.empty() && !curBlock->insts.back()->isTerminator()) insert(createBranchInst(condLabel));
+        if (blockNeedsTerminator(curBlock)) insert(createBranchInst(condLabel));
         // end
         enterBlock(endLabel);
         popLoopLabels();
