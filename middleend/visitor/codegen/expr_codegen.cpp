@@ -122,13 +122,14 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             rhsReg = getMaxReg();
         }
-        insert(createBranchInst(rhsReg, endLabel, endLabel));
+        size_t rhsExitLabel = curBlock->blockId;
+        insert(createBranchInst(endLabel));
         // 汇合块
         enterBlock(endLabel);
         size_t phiRes = getNewRegId();
         auto*  phi    = new PhiInst(DataType::I1, getRegOperand(phiRes));
         phi->addIncoming(getImmeI32Operand(0), getLabelOperand(predFalse));
-        phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsLabel));
+        phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsExitLabel));
         insert(phi);
     }
     void ASTCodeGen::handleLogicalOr(
@@ -161,12 +162,13 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             rhsReg = getMaxReg();
         }
-        insert(createBranchInst(rhsReg, endLabel, endLabel));
+        size_t rhsExitLabel = curBlock->blockId;
+        insert(createBranchInst(endLabel));
         enterBlock(endLabel);
         size_t phiRes = getNewRegId();
         auto*  phi    = new PhiInst(DataType::I1, getRegOperand(phiRes));
         phi->addIncoming(getRegOperand(lhsReg), getLabelOperand(predTrue));
-        phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsLabel));
+        phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsExitLabel));
         insert(phi);
     }
     void ASTCodeGen::visit(FE::AST::BinaryExpr& node, Module* m)
