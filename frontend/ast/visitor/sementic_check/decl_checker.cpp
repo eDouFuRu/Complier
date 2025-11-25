@@ -15,6 +15,115 @@ namespace FE::AST
         return total;
     }
 
+    size_t ASTChecker::calcSubarrayStride(const std::vector<int>& dims, size_t level) const
+    {
+        if (level >= dims.size()) return 1;
+        size_t stride = 1;
+        for (size_t i = level + 1; i < dims.size(); ++i)
+        {
+            if (dims[i] <= 0) return 0;
+            stride *= static_cast<size_t>(dims[i]);
+        }
+        return stride;
+    }
+
+    bool ASTChecker::assignScalarInitializer(
+        Type* baseType, Initializer* init, std::vector<VarValue>& buffer, size_t& cursor, const std::string& name)
+    {
+        if (!init || !init->init_val || !init->init_val->attr.val.isConstexpr)
+        {
+            errors.push_back("Initializer for '" + name + "' must be a constant expression");
+            return false;
+        }
+        if (cursor >= buffer.size())
+        {
+            errors.push_back("Too many initializers for array '" + name + "'");
+            return false;
+        }
+        buffer[cursor++] = convertConstValue(init->init_val->attr.val, baseType);
+        return true;
+    }
+
+    bool ASTChecker::assignArrayInitializer(Type* baseType, InitDecl* node, const std::vector<int>& dims, size_t level,
+        std::vector<VarValue>& buffer, size_t& cursor, const std::string& name)
+    {
+        if (!node)
+        {
+            return true;
+        }
+
+        if (level >= dims.size())
+        {
+            if (auto* list = dynamic_cast<InitializerList*>(node))
+            {
+                if (list->init_list)
+                {
+                    for (auto* child : *list->init_list)
+                    {
+                        if (!assignArrayInitializer(baseType, child, dims, level, buffer, cursor, name)) return false;
+                    }
+                }
+                return true;
+            }
+            return assignScalarInitializer(baseType, dynamic_cast<Initializer*>(node), buffer, cursor, name);
+        }
+
+        if (auto* list = dynamic_cast<InitializerList*>(node))
+        {
+            size_t start    = cursor;
+            size_t stride   = calcSubarrayStride(dims, level);
+            size_t maxCount = static_cast<size_t>(dims[level]);
+            size_t processed = 0;
+
+            if (list->init_list)
+            {
+                for (auto* child : *list->init_list)
+                {
+                    if (processed >= maxCount)
+                    {
+                        errors.push_back("Too many initializers for array '" + name + "'");
+                        return false;
+                    }
+
+                    if (dynamic_cast<InitializerList*>(child))
+                    {
+                        if (!assignArrayInitializer(baseType, child, dims, level + 1, buffer, cursor, name))
+                            return false;
+                        size_t expected = start + (processed + 1) * stride;
+                        if (cursor > expected)
+                        {
+                            errors.push_back("Too many initializers for array '" + name + "'");
+                            return false;
+                        }
+                        if (cursor < expected) cursor = expected;
+                    }
+                    else
+                    {
+                        if (!assignArrayInitializer(baseType, child, dims, dims.size(), buffer, cursor, name))
+                            return false;
+                    }
+                    ++processed;
+                }
+            }
+
+            size_t blockEnd = start + stride * maxCount;
+            if (blockEnd > buffer.size())
+            {
+                errors.push_back("Invalid array size for '" + name + "'");
+                return false;
+            }
+            if (cursor > blockEnd)
+            {
+                errors.push_back("Too many initializers for array '" + name + "'");
+                return false;
+            }
+            cursor = blockEnd;
+            return true;
+        }
+
+        return assignArrayInitializer(baseType, node, dims, dims.size(), buffer, cursor, name);
+    }
+
     VarValue ASTChecker::makeZeroValue(Type* type) const
     {
         if (!type) return VarValue(0);
@@ -89,27 +198,19 @@ namespace FE::AST
         flattenInitializer(init, leaves);
         if (!finalizeFlexibleArrayDim(attr, leaves.size(), name, init != nullptr)) return false;
 
-        std::vector<VarValue> values;
-        bool                  ok = true;
-        for (auto* leaf : leaves)
-        {
-            if (!leaf || !leaf->init_val || !leaf->init_val->attr.val.isConstexpr)
-            {
-                errors.push_back("Initializer for '" + name + "' must be a constant expression");
-                ok = false;
-                continue;
-            }
-            values.push_back(convertConstValue(leaf->init_val->attr.val, baseType));
-        }
-        if (!ok) return false;
-
         if (attr.arrayDims.empty())
         {
             attr.initList.clear();
-            if (!values.empty())
+            if (!leaves.empty())
             {
-                attr.initList.push_back(values.front());
-                if (values.size() > 1)
+                auto* firstLeaf = leaves.front();
+                if (!firstLeaf || !firstLeaf->init_val || !firstLeaf->init_val->attr.val.isConstexpr)
+                {
+                    errors.push_back("Initializer for '" + name + "' must be a constant expression");
+                    return false;
+                }
+                attr.initList.push_back(convertConstValue(firstLeaf->init_val->attr.val, baseType));
+                if (leaves.size() > 1)
                 {
                     errors.push_back("Too many initializers for scalar '" + name + "'");
                     return false;
@@ -129,9 +230,10 @@ namespace FE::AST
             return false;
         }
         attr.initList.assign(total, makeZeroValue(baseType));
-        size_t limit = values.size() < total ? values.size() : total;
-        for (size_t i = 0; i < limit; ++i) attr.initList[i] = values[i];
-        if (values.size() > total)
+        size_t cursor = 0;
+        if (init && !assignArrayInitializer(baseType, init, attr.arrayDims, 0, attr.initList, cursor, name))
+            return false;
+        if (cursor > total)
         {
             errors.push_back("Too many initializers for array '" + name + "'");
             return false;

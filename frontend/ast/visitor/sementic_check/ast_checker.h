@@ -152,12 +152,17 @@ namespace FE::AST
       private:
         bool extractArrayDims(std::vector<ExprNode*>* dimExprs, VarAttr& attr, bool allowFirstUnsized, int lineNum);
         size_t   calcArraySize(const std::vector<int>& dims) const;
+        size_t   calcSubarrayStride(const std::vector<int>& dims, size_t level) const;
         VarValue makeZeroValue(Type* type) const;
         VarValue convertConstValue(const ExprValue& expr, Type* targetType) const;
         void     flattenInitializer(InitDecl* init, std::vector<Initializer*>& leaves) const;
         bool     finalizeFlexibleArrayDim(VarAttr& attr, size_t initializerCount, const std::string& name,
           bool hasInitializer);
         bool buildConstInitList(Type* baseType, InitDecl* init, VarAttr& attr, const std::string& name);
+        bool assignArrayInitializer(Type* baseType, InitDecl* init, const std::vector<int>& dims, size_t level,
+            std::vector<VarValue>& buffer, size_t& cursor, const std::string& name);
+        bool assignScalarInitializer(Type* baseType, Initializer* init, std::vector<VarValue>& buffer,
+            size_t& cursor, const std::string& name);
     };
 }  // namespace FE::AST
 

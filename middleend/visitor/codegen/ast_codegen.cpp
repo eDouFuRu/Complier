@@ -380,6 +380,23 @@ namespace ME
         return DataType::UNK;
     }
 
+    Operand* ASTCodeGen::decayArrayToScalarPtr(FE::AST::LeftValExpr& node, Operand* basePtr)
+    {
+        if (!basePtr) return nullptr;
+        auto* attr = getVarAttr(node.entry);
+        if (!attr) return basePtr;
+        auto dims = normalizeArrayDims(attr);
+        if (dims.empty()) return basePtr;
+        size_t consumed = node.indices ? std::min(dims.size(), node.indices->size()) : 0;
+        if (consumed >= dims.size()) return basePtr;
+        std::vector<int> remaining(dims.begin() + consumed, dims.end());
+        if (remaining.empty()) return basePtr;
+        std::vector<int> zeroIdx(remaining.size(), 0);
+        DataType elemType = deduceScalarDataType(attr, node.attr.val.value.type);
+        if (elemType == DataType::UNK) elemType = DataType::I32;
+        return getArrayElementPtr(basePtr, elemType, remaining, zeroIdx);
+    }
+
     Operand* ASTCodeGen::getArrayElementPtr(
         Operand* basePtr, DataType elemType, const std::vector<int>& dims, const std::vector<int>& multiIdx)
     {
@@ -447,7 +464,19 @@ namespace ME
         auto* attr = getVarAttr(node.entry);
         auto  dims = normalizeArrayDims(attr);
 
-        if (!node.indices || node.indices->empty()) return ptrOp;
+        bool attrIsPointer = attr && attr->type && attr->type->getTypeGroup() == FE::AST::TypeGroup::POINTER;
+        if (!node.indices || node.indices->empty())
+        {
+            return ptrOp;
+        }
+
+        Operand* valuePtr = ptrOp;
+        if (attrIsPointer)
+        {
+            size_t   loadedReg = getNewRegId();
+            insert(createLoadInst(DataType::PTR, ptrOp, loadedReg));
+            valuePtr = getRegOperand(loadedReg);
+        }
 
         std::vector<Operand*> idxOps;
         if (!dims.empty()) idxOps.push_back(getImmeI32Operand(0));
@@ -470,7 +499,7 @@ namespace ME
         size_t   gepReg   = getNewRegId();
         DataType elemType = deduceScalarDataType(attr, node.attr.val.value.type);
         if (elemType == DataType::UNK) elemType = DataType::I32;
-        insert(createGEP_I32Inst(elemType, ptrOp, dims, idxOps, gepReg));
+        insert(createGEP_I32Inst(elemType, valuePtr, dims, idxOps, gepReg));
         return getRegOperand(gepReg);
     }
 

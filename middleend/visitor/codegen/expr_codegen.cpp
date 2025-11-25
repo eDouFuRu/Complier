@@ -19,11 +19,17 @@ namespace ME
             auto* baseType = stripPointerType(attr->type);
             attrBasic      = baseType && baseType->getTypeGroup() == FE::AST::TypeGroup::BASIC;
         }
-        bool needLoad = (dims.empty() || hasIndex) && (exprBasic || attrBasic);
+        bool needLoad = (dims.empty() || hasIndex) && (exprBasic || attrBasic ||
+                            (node.attr.val.value.type &&
+                                node.attr.val.value.type->getTypeGroup() == FE::AST::TypeGroup::POINTER));
         if (needLoad)
         {
-            DataType dt = deduceScalarDataType(attr, node.attr.val.value.type);
-            if (dt == DataType::UNK) dt = DataType::I32;
+            DataType dt = convert(node.attr.val.value.type);
+            if (dt == DataType::UNK || dt == DataType::VOID)
+            {
+                dt = deduceScalarDataType(attr, node.attr.val.value.type);
+                if (dt == DataType::UNK) dt = DataType::I32;
+            }
             size_t   reg = getNewRegId();
             insert(createLoadInst(dt, ptrOp, reg));
         }
@@ -71,8 +77,12 @@ namespace ME
         auto*  lhsType  = lhs.attr.val.value.type;
         DataType dtR    = convert(rhsType);
         const auto* lhsAttr = getVarAttr(lhs.entry);
-        DataType dtL    = deduceScalarDataType(lhsAttr, lhsType);
-        if (dtL == DataType::UNK) dtL = DataType::I32;
+        DataType dtL    = convert(lhsType);
+        if (dtL == DataType::UNK || dtL == DataType::VOID)
+        {
+            dtL = deduceScalarDataType(lhsAttr, lhsType);
+            if (dtL == DataType::UNK) dtL = DataType::I32;
+        }
         size_t  finalRg = rhsReg;
         if (dtR != dtL)
         {
@@ -196,14 +206,44 @@ namespace ME
         auto fIt = funcDecls.find(node.func);
         DataType retT = DataType::VOID;
         std::vector<CallInst::argPair> args;
+        std::vector<DataType>          expectTypes;
+        auto                           paramIt = funcParams.find(node.func);
+        if (paramIt != funcParams.end())
+        {
+            for (const auto& info : paramIt->second) expectTypes.push_back(convert(info.type));
+        }
         if (node.args)
         {
-            for (auto* a : *node.args)
+            for (size_t idx = 0; idx < node.args->size(); ++idx)
             {
+                auto* a = (*node.args)[idx];
                 apply(*this, *a, m);
                 size_t reg = getMaxReg();
                 DataType at = convert(a->attr.val.value.type);
-                args.emplace_back(at, getRegOperand(reg));
+                DataType expect = (idx < expectTypes.size()) ? expectTypes[idx] : at;
+                if (expect == DataType::PTR)
+                {
+                    Operand* ptrOp = nullptr;
+                    if (auto* lval = dynamic_cast<FE::AST::LeftValExpr*>(a))
+                    {
+                        auto it = lval2ptr.find(lval);
+                        if (it != lval2ptr.end()) ptrOp = decayArrayToScalarPtr(*lval, it->second);
+                    }
+                    if (!ptrOp && at == DataType::PTR) ptrOp = getRegOperand(reg);
+                    if (!ptrOp) ptrOp = getRegOperand(reg);
+                    args.emplace_back(DataType::PTR, ptrOp);
+                }
+                else
+                {
+                    if (at != expect)
+                    {
+                        auto insts = createTypeConvertInst(at, expect, reg);
+                        for (auto* inst : insts) insert(inst);
+                        reg = getMaxReg();
+                        at  = expect;
+                    }
+                    args.emplace_back(at, getRegOperand(reg));
+                }
             }
         }
         if (fIt != funcDecls.end()) retT = convert(fIt->second->retType);
