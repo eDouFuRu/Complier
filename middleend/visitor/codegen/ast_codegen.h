@@ -51,6 +51,7 @@ namespace ME
         const std::map<FE::Sym::Entry*, std::vector<FE::AST::FuncParamInfo>>& funcParams;
         Function*                                                curFunc;
         Block*                                                   curBlock;
+        Block*                                                   funcEntryBlock;
         // 循环标签栈：用于 break / continue 的目标基本块定位 (start: 条件/步进入口, end: 退出块)
         std::vector<std::pair<size_t, size_t>> loopLabelStack;
         class RegTab
@@ -114,6 +115,7 @@ namespace ME
               funcParams(funcParams),
               curFunc(nullptr),
               curBlock(nullptr),
+              funcEntryBlock(nullptr),
               name2reg(),
               reg2attr(),
               paramPtrTab(),
@@ -160,8 +162,17 @@ namespace ME
         void handleGlobalVarDecl(FE::AST::VarDeclStmt* decls, Module* m);
 
       private:
-        void   enterFunc(Function* func) { curFunc = func; }
-        void   exitFunc() { curFunc = nullptr; }
+        void   enterFunc(Function* func)
+        {
+          curFunc        = func;
+          funcEntryBlock = nullptr;
+        }
+        void   setFuncEntry(Block* block) { funcEntryBlock = block; }
+        void   exitFunc()
+        {
+          curFunc        = nullptr;
+          funcEntryBlock = nullptr;
+        }
         void   enterBlock(Block* block) { curBlock = block; }
         void   enterBlock(size_t label) { curBlock = curFunc->getBlock(label); }
         void   exitBlock() { curBlock = nullptr; }
@@ -239,6 +250,8 @@ namespace ME
         BrCondInst*   createBranchInst(size_t condReg, size_t trueTar, size_t falseTar);
         BrUncondInst* createBranchInst(size_t tar);
 
+        void        insertAllocaInst(DataType t, size_t ptrReg);
+        void        insertAllocaInst(DataType t, size_t ptrReg, const std::vector<int>& dims);
         AllocaInst* createAllocaInst(DataType t, size_t ptrReg);
         AllocaInst* createAllocaInst(DataType t, size_t ptrReg, std::vector<int> dims);
 

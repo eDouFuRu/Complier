@@ -94,7 +94,6 @@ namespace ME
     {
         (void)node; (void)m;
         // 当前块中计算 lhs
-        size_t predFalse = curBlock->blockId;
         apply(*this, lhs, m);
         size_t lhsReg  = getMaxReg();
         DataType lhsTy = convert(lhs.attr.val.value.type);
@@ -105,6 +104,7 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             lhsReg = getMaxReg();
         }
+        size_t predFalse = curBlock->blockId;
         // 创建 RHS 与结束块
         Block* rhsBlock = createBlock();
         Block* endBlock = createBlock();
@@ -136,7 +136,6 @@ namespace ME
         FE::AST::BinaryExpr& node, FE::AST::ExprNode& lhs, FE::AST::ExprNode& rhs, Module* m)
     {
         (void)node; (void)m;
-        size_t predTrue = curBlock->blockId;
         apply(*this, lhs, m);
         size_t lhsReg  = getMaxReg();
         DataType lhsTy = convert(lhs.attr.val.value.type);
@@ -146,6 +145,7 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             lhsReg = getMaxReg();
         }
+        size_t predTrue = curBlock->blockId;
         Block* rhsBlock = createBlock();
         Block* endBlock = createBlock();
         size_t rhsLabel = rhsBlock->blockId;

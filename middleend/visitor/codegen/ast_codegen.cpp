@@ -231,6 +231,26 @@ namespace ME
     }
     BrUncondInst* ASTCodeGen::createBranchInst(size_t tar) { return new BrUncondInst(getLabelOperand(tar)); }
 
+    void ASTCodeGen::insertAllocaInst(DataType t, size_t ptrReg)
+    {
+        AllocaInst* inst   = createAllocaInst(t, ptrReg);
+        Block*      target = funcEntryBlock ? funcEntryBlock : curBlock;
+        ASSERT(target && "No block available for alloca insertion");
+        if (target == funcEntryBlock)
+            target->insertFront(inst);
+        else
+            target->insertFront(inst);
+    }
+    void ASTCodeGen::insertAllocaInst(DataType t, size_t ptrReg, const std::vector<int>& dims)
+    {
+        AllocaInst* inst   = createAllocaInst(t, ptrReg, dims);
+        Block*      target = funcEntryBlock ? funcEntryBlock : curBlock;
+        ASSERT(target && "No block available for alloca insertion");
+        if (target == funcEntryBlock)
+            target->insertFront(inst);
+        else
+            target->insertFront(inst);
+    }
     AllocaInst* ASTCodeGen::createAllocaInst(DataType t, size_t ptrReg)
     {
         return new AllocaInst(t, getRegOperand(ptrReg));

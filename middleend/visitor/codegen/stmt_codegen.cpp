@@ -33,6 +33,7 @@ namespace ME
         }
         // 建立入口块
         Block* entry = createBlock();
+        setFuncEntry(entry);
         enterBlock(entry);
         name2reg.enterScope();
         // 形参分配 alloca 并存储传入寄存器
@@ -43,7 +44,7 @@ namespace ME
             {
                 DataType pt = convert(paramInfo.type);
                 size_t   ptrReg = getNewRegId();
-                insert(createAllocaInst(pt, ptrReg));
+                insertAllocaInst(pt, ptrReg);
                 if (paramInfo.entry) name2reg.addSymbol(paramInfo.entry, ptrReg);
                 if (idx < argValueRegs.size()) insert(createStoreInst(pt, argValueRegs[idx], getRegOperand(ptrReg)));
                 ++idx;

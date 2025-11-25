@@ -37,7 +37,7 @@ namespace ME
             auto* lval = dynamic_cast<FE::AST::LeftValExpr*>(decl->lval);
             if (!lval) continue;
             size_t ptrReg = getNewRegId();
-            insert(createAllocaInst(baseDt, ptrReg));
+            insertAllocaInst(baseDt, ptrReg);
             name2reg.addSymbol(lval->entry, ptrReg);
             // 初始值
             if (decl->init)
