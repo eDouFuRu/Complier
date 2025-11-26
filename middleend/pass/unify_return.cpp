@@ -4,6 +4,8 @@
 #include <middleend/module/ir_operand.h>
 #include <algorithm>
 #include <iostream>
+#include <limits>
+#include <unordered_set>
 
 namespace ME
 {
@@ -47,6 +49,12 @@ namespace ME
                 Operand* exitLabel  = getLabelOperand(exitBlock->blockId);
                 auto*    branchInst = new BrUncondInst(exitLabel);
                 *it                 = branchInst;
+                ++it;
+                while (it != containingBlock->insts.end())
+                {
+                    delete *it;
+                    it = containingBlock->insts.erase(it);
+                }
                 delete retInst;
             }
         }
@@ -61,8 +69,15 @@ namespace ME
             {
                 Operand* resultReg = getRegOperand(function.getNewRegId());
 
-                auto* phiInst = new PhiInst(returnType, resultReg);
-                for (auto& [val, label] : validValues) phiInst->addIncoming(val, label);
+                auto*                  phiInst = new PhiInst(returnType, resultReg);
+                std::unordered_set<size_t> seenLabels;
+                for (auto& [val, label] : validValues)
+                {
+                    auto* labelOp = dynamic_cast<LabelOperand*>(label);
+                    size_t labelId = labelOp ? labelOp->lnum : std::numeric_limits<size_t>::max();
+                    if (!seenLabels.insert(labelId).second) continue;
+                    phiInst->addIncoming(val, label);
+                }
                 exitBlock->insertBack(phiInst);
 
                 auto* finalRet = new RetInst(returnType, resultReg);
