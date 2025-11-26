@@ -219,13 +219,17 @@ namespace ME
         const FE::AST::VarAttr* getVarAttr(FE::Sym::Entry* entry) const;
         std::vector<int>        normalizeArrayDims(const FE::AST::VarAttr* attr) const;
         size_t                  calcArrayElements(const std::vector<int>& dims) const;
+        size_t                  calcSubarrayStride(const std::vector<int>& dims, size_t level) const;
         size_t                  getDataTypeSize(DataType dt) const;
-        void                    collectInitializerLeaves(FE::AST::InitDecl* init,
-                               std::vector<FE::AST::Initializer*>& leaves) const;
         Operand* materializeLValuePtr(FE::AST::LeftValExpr& node, Module* m);
         void     zeroInitializeMemory(Operand* ptrOp, DataType elemType, const std::vector<int>& dims);
         void     storeArrayInitializer(FE::AST::InitDecl* init, Operand* basePtr, DataType elemType,
                                const std::vector<int>& dims, Module* m);
+        void     emitScalarInitializer(FE::AST::Initializer* init, Operand* basePtr, DataType elemType,
+                   const std::vector<int>& dims, size_t totalElems, size_t& cursor, Module* m);
+        void     emitArrayInitializer(FE::AST::InitDecl* init, Operand* basePtr, DataType elemType,
+                   const std::vector<int>& dims, size_t level, size_t totalElems, size_t& cursor,
+                   size_t blockStart, Module* m);
         Operand* getArrayElementPtr(Operand* basePtr, DataType elemType, const std::vector<int>& dims,
                                const std::vector<int>& multiIdx);
         std::vector<int> linearIndexToMulti(size_t index, const std::vector<int>& dims) const;

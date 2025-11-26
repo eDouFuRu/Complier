@@ -315,6 +315,18 @@ namespace ME
         return total;
     }
 
+    size_t ASTCodeGen::calcSubarrayStride(const std::vector<int>& dims, size_t level) const
+    {
+        if (level >= dims.size()) return 1;
+        size_t stride = 1;
+        for (size_t i = level + 1; i < dims.size(); ++i)
+        {
+            if (dims[i] <= 0) return 0;
+            stride *= static_cast<size_t>(dims[i]);
+        }
+        return stride == 0 ? 1 : stride;
+    }
+
     size_t ASTCodeGen::getDataTypeSize(DataType dt) const
     {
         switch (dt)
@@ -323,22 +335,6 @@ namespace ME
             case DataType::I32:
             case DataType::F32: return 4;
             default: return 4;
-        }
-    }
-
-    void ASTCodeGen::collectInitializerLeaves(
-        FE::AST::InitDecl* init, std::vector<FE::AST::Initializer*>& leaves) const
-    {
-        if (!init) return;
-        if (auto* single = dynamic_cast<FE::AST::Initializer*>(init))
-        {
-            leaves.push_back(single);
-            return;
-        }
-        if (auto* list = dynamic_cast<FE::AST::InitializerList*>(init))
-        {
-            if (!list->init_list) return;
-            for (auto* child : *list->init_list) collectInitializerLeaves(child, leaves);
         }
     }
 
@@ -514,28 +510,93 @@ namespace ME
         if (!init || dims.empty()) return;
         zeroInitializeMemory(basePtr, elemType, dims);
 
-        std::vector<FE::AST::Initializer*> leaves;
-        collectInitializerLeaves(init, leaves);
         size_t totalElems = calcArrayElements(dims);
-        size_t limit      = std::min(totalElems, leaves.size());
+        if (totalElems == 0) return;
+        size_t cursor = 0;
+        emitArrayInitializer(init, basePtr, elemType, dims, 0, totalElems, cursor, 0, m);
+    }
 
-        for (size_t i = 0; i < limit; ++i)
+    void ASTCodeGen::emitScalarInitializer(FE::AST::Initializer* init, Operand* basePtr, DataType elemType,
+        const std::vector<int>& dims, size_t totalElems, size_t& cursor, Module* m)
+    {
+        if (!init || !init->init_val || cursor >= totalElems) return;
+        apply(*this, *init->init_val, m);
+        size_t   valReg = getMaxReg();
+        DataType valDt  = convert(init->init_val->attr.val.value.type);
+        if (valDt != elemType)
         {
-            auto* leaf = leaves[i];
-            if (!leaf || !leaf->init_val) continue;
-            apply(*this, *leaf->init_val, m);
-            size_t   valReg = getMaxReg();
-            DataType valDt  = convert(leaf->init_val->attr.val.value.type);
-            if (valDt != elemType)
-            {
-                auto insts = createTypeConvertInst(valDt, elemType, valReg);
-                for (auto* inst : insts) insert(inst);
-                valReg = getMaxReg();
-            }
-            auto multiIdx = linearIndexToMulti(i, dims);
-            Operand* elemPtr = getArrayElementPtr(basePtr, elemType, dims, multiIdx);
-            insert(createStoreInst(elemType, valReg, elemPtr));
+            auto insts = createTypeConvertInst(valDt, elemType, valReg);
+            for (auto* inst : insts) insert(inst);
+            valReg = getMaxReg();
         }
+        auto     multiIdx = linearIndexToMulti(cursor, dims);
+        Operand* elemPtr  = getArrayElementPtr(basePtr, elemType, dims, multiIdx);
+        insert(createStoreInst(elemType, valReg, elemPtr));
+        ++cursor;
+    }
+
+    void ASTCodeGen::emitArrayInitializer(FE::AST::InitDecl* node, Operand* basePtr, DataType elemType,
+        const std::vector<int>& dims, size_t level, size_t totalElems, size_t& cursor, size_t blockStart, Module* m)
+    {
+        if (!node) return;
+
+        if (level >= dims.size())
+        {
+            if (auto* list = dynamic_cast<FE::AST::InitializerList*>(node))
+            {
+                if (!list->init_list) return;
+                for (auto* child : *list->init_list)
+                    emitArrayInitializer(child, basePtr, elemType, dims, level, totalElems, cursor, blockStart, m);
+                return;
+            }
+            emitScalarInitializer(dynamic_cast<FE::AST::Initializer*>(node), basePtr, elemType, dims, totalElems, cursor, m);
+            return;
+        }
+
+        if (auto* list = dynamic_cast<FE::AST::InitializerList*>(node))
+        {
+            size_t start    = blockStart;
+            size_t stride   = calcSubarrayStride(dims, level);
+            size_t maxCount = static_cast<size_t>(dims[level]);
+            size_t processed = 0;
+
+            if (list->init_list)
+            {
+                for (auto* child : *list->init_list)
+                {
+                    if (!child) continue;
+                    if (cursor < start) cursor = start;
+                    size_t filledBlocks = stride ? (cursor - start) / stride : 0;
+                    if (filledBlocks > processed)
+                        processed = std::min(filledBlocks, maxCount);
+
+                    bool childIsList      = dynamic_cast<FE::AST::InitializerList*>(child) != nullptr;
+                    bool countsAsSubarray = childIsList || (level + 1 >= dims.size());
+                    if (countsAsSubarray && processed >= maxCount) break;
+
+                    if (childIsList)
+                    {
+                        size_t childStart = start + processed * stride;
+                        cursor            = std::max(cursor, childStart);
+                        emitArrayInitializer(child, basePtr, elemType, dims, level + 1, totalElems, cursor, childStart, m);
+                        cursor = std::max(cursor, childStart + stride);
+                        ++processed;
+                    }
+                    else
+                    {
+                        cursor = std::max(cursor, start + processed * stride);
+                        emitArrayInitializer(child, basePtr, elemType, dims, dims.size(), totalElems, cursor, start, m);
+                        if (countsAsSubarray) ++processed;
+                    }
+                }
+            }
+
+            size_t blockEnd = start + stride * maxCount;
+            if (cursor < blockEnd) cursor = blockEnd;
+            return;
+        }
+
+        emitArrayInitializer(node, basePtr, elemType, dims, dims.size(), totalElems, cursor, blockStart, m);
     }
 
     Operand* ASTCodeGen::materializeLValuePtr(FE::AST::LeftValExpr& node, Module* m)
