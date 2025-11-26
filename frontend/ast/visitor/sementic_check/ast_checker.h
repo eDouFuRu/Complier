@@ -160,9 +160,9 @@ namespace FE::AST
           bool hasInitializer);
         bool buildConstInitList(Type* baseType, InitDecl* init, VarAttr& attr, const std::string& name);
         bool assignArrayInitializer(Type* baseType, InitDecl* init, const std::vector<int>& dims, size_t level,
-            std::vector<VarValue>& buffer, size_t& cursor, const std::string& name);
-        bool assignScalarInitializer(Type* baseType, Initializer* init, std::vector<VarValue>& buffer,
-            size_t& cursor, const std::string& name);
+          std::vector<VarValue>& buffer, size_t& cursor, const std::string& name, size_t blockStart = 0);
+        bool assignScalarInitializer(
+          Type* baseType, Initializer* init, std::vector<VarValue>& buffer, size_t& cursor, const std::string& name);
     };
 }  // namespace FE::AST
 

@@ -45,7 +45,7 @@ namespace FE::AST
     }
 
     bool ASTChecker::assignArrayInitializer(Type* baseType, InitDecl* node, const std::vector<int>& dims, size_t level,
-        std::vector<VarValue>& buffer, size_t& cursor, const std::string& name)
+        std::vector<VarValue>& buffer, size_t& cursor, const std::string& name, size_t blockStart)
     {
         if (!node)
         {
@@ -60,7 +60,8 @@ namespace FE::AST
                 {
                     for (auto* child : *list->init_list)
                     {
-                        if (!assignArrayInitializer(baseType, child, dims, level, buffer, cursor, name)) return false;
+                        if (!assignArrayInitializer(baseType, child, dims, level, buffer, cursor, name, blockStart))
+                            return false;
                     }
                 }
                 return true;
@@ -70,24 +71,35 @@ namespace FE::AST
 
         if (auto* list = dynamic_cast<InitializerList*>(node))
         {
-            size_t start    = cursor;
-            size_t stride   = calcSubarrayStride(dims, level);
-            size_t maxCount = static_cast<size_t>(dims[level]);
+            size_t start     = blockStart;
+            size_t stride    = calcSubarrayStride(dims, level);
+            size_t maxCount  = static_cast<size_t>(dims[level]);
             size_t processed = 0;
 
             if (list->init_list)
             {
                 for (auto* child : *list->init_list)
                 {
-                    if (processed >= maxCount)
+                    if (!child) continue;
+                    if (stride > 0 && cursor >= start)
+                    {
+                        size_t filledBlocks = (cursor - start) / stride;
+                        if (filledBlocks > maxCount) filledBlocks = maxCount;
+                        if (filledBlocks > processed) processed = filledBlocks;
+                    }
+                    bool childIsList       = dynamic_cast<InitializerList*>(child) != nullptr;
+                    bool countsAsSubarray  = childIsList || (level + 1 >= dims.size());
+                    if (countsAsSubarray && processed >= maxCount)
                     {
                         errors.push_back("Too many initializers for array '" + name + "'");
                         return false;
                     }
 
-                    if (dynamic_cast<InitializerList*>(child))
+                    if (childIsList)
                     {
-                        if (!assignArrayInitializer(baseType, child, dims, level + 1, buffer, cursor, name))
+                        size_t childBlockStart = start + processed * stride;
+                        if (!assignArrayInitializer(
+                              baseType, child, dims, level + 1, buffer, cursor, name, childBlockStart))
                             return false;
                         size_t expected = start + (processed + 1) * stride;
                         if (cursor > expected)
@@ -96,13 +108,14 @@ namespace FE::AST
                             return false;
                         }
                         if (cursor < expected) cursor = expected;
+                        ++processed;
                     }
                     else
                     {
-                        if (!assignArrayInitializer(baseType, child, dims, dims.size(), buffer, cursor, name))
+                        if (!assignArrayInitializer(baseType, child, dims, dims.size(), buffer, cursor, name, blockStart))
                             return false;
+                        if (countsAsSubarray) ++processed;
                     }
-                    ++processed;
                 }
             }
 
@@ -121,7 +134,7 @@ namespace FE::AST
             return true;
         }
 
-        return assignArrayInitializer(baseType, node, dims, dims.size(), buffer, cursor, name);
+        return assignArrayInitializer(baseType, node, dims, dims.size(), buffer, cursor, name, blockStart);
     }
 
     VarValue ASTChecker::makeZeroValue(Type* type) const
@@ -231,7 +244,7 @@ namespace FE::AST
         }
         attr.initList.assign(total, makeZeroValue(baseType));
         size_t cursor = 0;
-        if (init && !assignArrayInitializer(baseType, init, attr.arrayDims, 0, attr.initList, cursor, name))
+        if (init && !assignArrayInitializer(baseType, init, attr.arrayDims, 0, attr.initList, cursor, name, 0))
             return false;
         if (cursor > total)
         {
@@ -353,11 +366,20 @@ namespace FE::AST
         VarAttr* storedAttr = symTable.getSymbol(entry);
         if (storedAttr)
         {
+            bool hasArrayDim = node.dims && !node.dims->empty();
             if (!extractArrayDims(node.dims, *storedAttr, true, node.line_num)) return false;
+            if (hasArrayDim && node.type)
+            {
+                storedAttr->type = TypeFactory::getPtrType(node.type);
+                if (!storedAttr->arrayDims.empty()) storedAttr->arrayDims.erase(storedAttr->arrayDims.begin());
+            }
             node.attr.varAttr = *storedAttr;
         }
 
-        node.attr.val.value.type  = node.type;
+        if (node.dims && !node.dims->empty() && node.type)
+            node.attr.val.value.type = TypeFactory::getPtrType(node.type);
+        else
+            node.attr.val.value.type = node.type;
         node.attr.val.isConstexpr = false;
         return true;
     }

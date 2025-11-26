@@ -15,7 +15,17 @@ namespace FE::AST
             return false;
         }
 
-        node.attr.val.value.type = attr->type;
+        Type* resolvedType = attr->type;
+        size_t indexCount = (node.indices) ? node.indices->size() : 0;
+        size_t remaining  = indexCount;
+        while (remaining > 0 && resolvedType && resolvedType->getTypeGroup() == TypeGroup::POINTER)
+        {
+            auto* ptrType = dynamic_cast<PtrType*>(resolvedType);
+            if (!ptrType || ptrType->base == resolvedType) break;
+            resolvedType = ptrType->base;
+            --remaining;
+        }
+        node.attr.val.value.type = resolvedType ? resolvedType : attr->type;
         bool isScalar            = attr->arrayDims.empty();
         node.attr.val.isConstexpr = isScalar && attr->isConstDecl && !attr->initList.empty();
         if (node.attr.val.isConstexpr) node.attr.val.value = attr->initList.front();

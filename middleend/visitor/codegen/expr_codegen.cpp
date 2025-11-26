@@ -13,15 +13,18 @@ namespace ME
         bool        hasIndex = node.indices && !node.indices->empty();
         bool        exprBasic = node.attr.val.value.type &&
                          node.attr.val.value.type->getTypeGroup() == FE::AST::TypeGroup::BASIC;
+        bool        exprIsPointer = node.attr.val.value.type &&
+                             node.attr.val.value.type->getTypeGroup() == FE::AST::TypeGroup::POINTER;
         bool attrBasic = false;
+        bool attrIsPointer = false;
         if (attr)
         {
             auto* baseType = stripPointerType(attr->type);
             attrBasic      = baseType && baseType->getTypeGroup() == FE::AST::TypeGroup::BASIC;
+            attrIsPointer  = attr->type && attr->type->getTypeGroup() == FE::AST::TypeGroup::POINTER;
         }
-        bool needLoad = (dims.empty() || hasIndex) && (exprBasic || attrBasic ||
-                            (node.attr.val.value.type &&
-                                node.attr.val.value.type->getTypeGroup() == FE::AST::TypeGroup::POINTER));
+        bool scalarLike = exprBasic || attrBasic || exprIsPointer || attrIsPointer;
+        bool needLoad   = (scalarLike && (dims.empty() || hasIndex || attrIsPointer));
         if (needLoad)
         {
             DataType dt = convert(node.attr.val.value.type);
@@ -242,7 +245,15 @@ namespace ME
                     if (auto* lval = dynamic_cast<FE::AST::LeftValExpr*>(a))
                     {
                         auto it = lval2ptr.find(lval);
-                        if (it != lval2ptr.end()) ptrOp = decayArrayToScalarPtr(*lval, it->second);
+                        if (it != lval2ptr.end())
+                        {
+                            const auto* lvalAttr = getVarAttr(lval->entry);
+                            bool        attrIsPointer =
+                                lvalAttr && lvalAttr->type &&
+                                lvalAttr->type->getTypeGroup() == FE::AST::TypeGroup::POINTER;
+                            auto dims = normalizeArrayDims(lvalAttr);
+                            if (!attrIsPointer && !dims.empty()) ptrOp = decayArrayToScalarPtr(*lval, it->second);
+                        }
                     }
                     if (!ptrOp && at == DataType::PTR) ptrOp = getRegOperand(reg);
                     if (!ptrOp) ptrOp = getRegOperand(reg);
