@@ -396,6 +396,76 @@ namespace ME
         return DataType::UNK;
     }
 
+    DataType ASTCodeGen::inferExprDataType(FE::AST::ExprNode& expr)
+    {
+        DataType cached = convert(expr.attr.val.value.type);
+        if (cached != DataType::UNK && cached != DataType::VOID) return cached;
+
+        auto ensureScalar = [](DataType dt) {
+            if (dt == DataType::UNK || dt == DataType::VOID) return DataType::I32;
+            return dt;
+        };
+
+        if (auto* unary = dynamic_cast<FE::AST::UnaryExpr*>(&expr))
+        {
+            if (unary->op == FE::AST::Operator::NOT) return DataType::I1;
+            return inferExprDataType(*unary->expr);
+        }
+
+        if (auto* binary = dynamic_cast<FE::AST::BinaryExpr*>(&expr))
+        {
+            switch (binary->op)
+            {
+                case FE::AST::Operator::GT:
+                case FE::AST::Operator::GE:
+                case FE::AST::Operator::LT:
+                case FE::AST::Operator::LE:
+                case FE::AST::Operator::EQ:
+                case FE::AST::Operator::NEQ:
+                case FE::AST::Operator::AND:
+                case FE::AST::Operator::OR: return DataType::I1;
+                default:
+                {
+                    DataType lhsDt = inferExprDataType(*binary->lhs);
+                    DataType rhsDt = inferExprDataType(*binary->rhs);
+                    if (lhsDt == DataType::F32 || rhsDt == DataType::F32) return DataType::F32;
+                    if (lhsDt == DataType::I32 || rhsDt == DataType::I32) return DataType::I32;
+                    return DataType::I1;
+                }
+            }
+        }
+
+        if (auto* call = dynamic_cast<FE::AST::CallExpr*>(&expr))
+        {
+            auto it = funcDecls.find(call->func);
+            if (it != funcDecls.end())
+            {
+                DataType ret = convert(it->second->retType);
+                if (ret != DataType::UNK && ret != DataType::VOID) return ret;
+            }
+            return DataType::I32;
+        }
+
+        if (auto* literal = dynamic_cast<FE::AST::LiteralExpr*>(&expr))
+        {
+            return ensureScalar(convert(literal->literal.type));
+        }
+
+        if (auto* lval = dynamic_cast<FE::AST::LeftValExpr*>(&expr))
+        {
+            const auto* attr = getVarAttr(lval->entry);
+            DataType    scalar = deduceScalarDataType(attr, expr.attr.val.value.type);
+            return ensureScalar(scalar);
+        }
+
+        if (auto* comma = dynamic_cast<FE::AST::CommaExpr*>(&expr))
+        {
+            if (comma->exprs && !comma->exprs->empty()) return inferExprDataType(*comma->exprs->back());
+        }
+
+        return DataType::I32;
+    }
+
     Operand* ASTCodeGen::decayArrayToScalarPtr(FE::AST::LeftValExpr& node, Operand* basePtr)
     {
         if (!basePtr) return nullptr;
@@ -504,6 +574,10 @@ namespace ME
             apply(*this, *idxExpr, m);
             size_t   idxReg  = getMaxReg();
             DataType idxType = convert(idxExpr->attr.val.value.type);
+            if (idxType == DataType::UNK || idxType == DataType::VOID)
+            {
+                idxType = inferExprDataType(*idxExpr);
+            }
             if (idxType != DataType::I32)
             {
                 auto insts = createTypeConvertInst(idxType, DataType::I32, idxReg);

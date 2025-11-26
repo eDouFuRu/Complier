@@ -231,6 +231,7 @@ namespace ME
         std::vector<int> linearIndexToMulti(size_t index, const std::vector<int>& dims) const;
         FE::AST::Type* stripPointerType(FE::AST::Type* type);
         DataType       deduceScalarDataType(const FE::AST::VarAttr* attr, FE::AST::Type* fallback);
+        DataType       inferExprDataType(FE::AST::ExprNode& expr);
         Operand*       decayArrayToScalarPtr(FE::AST::LeftValExpr& node, Operand* basePtr);
 
       private:

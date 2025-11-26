@@ -234,6 +234,37 @@ namespace ME
 
         DataType srcType = convert(node.attr.val.value.type);
 
+        auto ensureScalarOperand = [&](FE::AST::ExprNode& expr, size_t& reg, DataType& type) {
+            auto deduceFallbackType = [&](FE::AST::LeftValExpr* lval) {
+                const auto* attr = lval ? getVarAttr(lval->entry) : nullptr;
+                DataType    scalarType = deduceScalarDataType(attr, expr.attr.val.value.type);
+                if (scalarType == DataType::UNK || scalarType == DataType::VOID) scalarType = DataType::I32;
+                return scalarType;
+            };
+
+            if (type == DataType::PTR)
+            {
+                auto* lvalExpr = dynamic_cast<FE::AST::LeftValExpr*>(&expr);
+                if (!lvalExpr) ERROR("Pointer operand in unary expression is not an lvalue");
+                auto it = lval2ptr.find(lvalExpr);
+                if (it == lval2ptr.end()) ERROR("Failed to locate pointer operand for lvalue");
+                DataType scalarType = deduceFallbackType(lvalExpr);
+                size_t   loadReg    = getNewRegId();
+                block->insert(createLoadInst(scalarType, it->second, loadReg));
+                reg  = loadReg;
+                type = scalarType;
+                return;
+            }
+
+            if (type == DataType::UNK || type == DataType::VOID)
+            {
+                auto* lvalExpr = dynamic_cast<FE::AST::LeftValExpr*>(&expr);
+                type           = deduceFallbackType(lvalExpr);
+            }
+        };
+
+        ensureScalarOperand(node, srcReg, srcType);
+
         if (srcType == DataType::I1)
         {
             auto convInsts = createTypeConvertInst(srcType, DataType::I32, srcReg);
