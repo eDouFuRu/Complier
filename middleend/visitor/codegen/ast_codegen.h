@@ -6,6 +6,7 @@
 #include <frontend/ast/decl.h>
 #include <frontend/ast/expr.h>
 #include <frontend/ast/stmt.h>
+#include <frontend/ast/visitor/sementic_check/ast_checker.h>
 #include <middleend/ir_defs.h>
 #include <middleend/module/ir_module.h>
 #include <debug.h>
@@ -45,16 +46,21 @@ namespace ME
         friend struct BinaryOperators;
 
       private:
-        const std::map<FE::Sym::Entry*, FE::AST::VarAttr>&       glbSymbols;
-        const std::map<FE::Sym::Entry*, FE::AST::FuncDeclStmt*>& funcDecls;
+        const std::map<FE::Sym::Entry*, FE::AST::VarAttr>&               glbSymbols;
+        const std::map<FE::Sym::Entry*, FE::AST::FuncDeclStmt*>&         funcDecls;
+        const std::map<FE::Sym::Entry*, std::vector<FE::AST::FuncParamInfo>>& funcParams;
         Function*                                                curFunc;
         Block*                                                   curBlock;
+        Block*                                                   funcEntryBlock;
+        // 循环标签栈：用于 break / continue 的目标基本块定位 (start: 条件/步进入口, end: 退出块)
+        std::vector<std::pair<size_t, size_t>> loopLabelStack;
         class RegTab
         {
           public:
             struct Scope
             {
                 std::map<FE::Sym::Entry*, size_t> sym2Reg;
+              std::map<FE::Sym::Entry*, FE::AST::VarAttr> sym2Attr;
                 Scope*                            parent;
 
                 Scope(Scope* parent = nullptr) : sym2Reg(), parent(parent) {}
@@ -77,6 +83,10 @@ namespace ME
 
           public:
             void   addSymbol(FE::Sym::Entry* entry, size_t reg) { curScope->sym2Reg[entry] = reg; }
+            void   setSymbolAttr(FE::Sym::Entry* entry, const FE::AST::VarAttr& attr)
+            {
+                curScope->sym2Attr[entry] = attr;
+            }
             size_t getReg(FE::Sym::Entry* entry)
             {
                 Scope* scope = curScope;
@@ -87,6 +97,17 @@ namespace ME
                 }
                 return static_cast<size_t>(-1);
             }
+              const FE::AST::VarAttr* getAttr(FE::Sym::Entry* entry) const
+              {
+                Scope* scope = curScope;
+                while (scope)
+                {
+                  auto it = scope->sym2Attr.find(entry);
+                  if (it != scope->sym2Attr.end()) return &it->second;
+                  scope = scope->parent;
+                }
+                return nullptr;
+              }
 
             void enterScope() { curScope = new Scope(curScope); }
             void exitScope()
@@ -103,11 +124,14 @@ namespace ME
 
       public:
         ASTCodeGen(const std::map<FE::Sym::Entry*, FE::AST::VarAttr>& glbSymbols,
-            const std::map<FE::Sym::Entry*, FE::AST::FuncDeclStmt*>&  funcDecls)
+            const std::map<FE::Sym::Entry*, FE::AST::FuncDeclStmt*>& funcDecls,
+            const std::map<FE::Sym::Entry*, std::vector<FE::AST::FuncParamInfo>>& funcParams)
             : glbSymbols(glbSymbols),
               funcDecls(funcDecls),
+              funcParams(funcParams),
               curFunc(nullptr),
               curBlock(nullptr),
+              funcEntryBlock(nullptr),
               name2reg(),
               reg2attr(),
               paramPtrTab(),
@@ -156,8 +180,17 @@ namespace ME
         void handleGlobalVarDecl(FE::AST::VarDeclStmt* decls, Module* m);
 
       private:
-        void   enterFunc(Function* func) { curFunc = func; }
-        void   exitFunc() { curFunc = nullptr; }
+        void   enterFunc(Function* func)
+        {
+          curFunc        = func;
+          funcEntryBlock = nullptr;
+        }
+        void   setFuncEntry(Block* block) { funcEntryBlock = block; }
+        void   exitFunc()
+        {
+          curFunc        = nullptr;
+          funcEntryBlock = nullptr;
+        }
         void   enterBlock(Block* block) { curBlock = block; }
         void   enterBlock(size_t label) { curBlock = curFunc->getBlock(label); }
         void   exitBlock() { curBlock = nullptr; }
@@ -168,11 +201,44 @@ namespace ME
         size_t getNewRegId() { return curFunc->getNewRegId(); }
         void   insert(Instruction* inst) { curBlock->insertBack(inst); }
 
+        void pushLoopLabels(size_t startLabel, size_t endLabel) { loopLabelStack.emplace_back(startLabel, endLabel); }
+        void popLoopLabels() { if (!loopLabelStack.empty()) loopLabelStack.pop_back(); }
+        bool inLoop() const { return !loopLabelStack.empty(); }
+        size_t curLoopStart() const { return loopLabelStack.back().first; }
+        size_t curLoopEnd() const { return loopLabelStack.back().second; }
+        bool blockNeedsTerminator(Block* block) const
+        {
+          if (!block) return false;
+          if (block->insts.empty()) return true;
+          return !block->insts.back()->isTerminator();
+        }
+
       private:
         DataType convert(FE::AST::Type* at);
         void     handleUnaryCalc(FE::AST::ExprNode& node, FE::AST::Operator uop, Block* block, Module* m);
         void     handleBinaryCalc(
                 FE::AST::ExprNode& lhs, FE::AST::ExprNode& rhs, FE::AST::Operator bop, Block* block, Module* m);
+        const FE::AST::VarAttr* getVarAttr(FE::Sym::Entry* entry) const;
+        std::vector<int>        normalizeArrayDims(const FE::AST::VarAttr* attr) const;
+        size_t                  calcArrayElements(const std::vector<int>& dims) const;
+        size_t                  calcSubarrayStride(const std::vector<int>& dims, size_t level) const;
+        size_t                  getDataTypeSize(DataType dt) const;
+        Operand* materializeLValuePtr(FE::AST::LeftValExpr& node, Module* m);
+        void     zeroInitializeMemory(Operand* ptrOp, DataType elemType, const std::vector<int>& dims);
+        void     storeArrayInitializer(FE::AST::InitDecl* init, Operand* basePtr, DataType elemType,
+                               const std::vector<int>& dims, Module* m);
+        void     emitScalarInitializer(FE::AST::Initializer* init, Operand* basePtr, DataType elemType,
+                   const std::vector<int>& dims, size_t totalElems, size_t& cursor, Module* m);
+        void     emitArrayInitializer(FE::AST::InitDecl* init, Operand* basePtr, DataType elemType,
+                   const std::vector<int>& dims, size_t level, size_t totalElems, size_t& cursor,
+                   size_t blockStart, Module* m);
+        Operand* getArrayElementPtr(Operand* basePtr, DataType elemType, const std::vector<int>& dims,
+                               const std::vector<int>& multiIdx);
+        std::vector<int> linearIndexToMulti(size_t index, const std::vector<int>& dims) const;
+        FE::AST::Type* stripPointerType(FE::AST::Type* type);
+        DataType       deduceScalarDataType(const FE::AST::VarAttr* attr, FE::AST::Type* fallback);
+        DataType       inferExprDataType(FE::AST::ExprNode& expr);
+        Operand*       decayArrayToScalarPtr(FE::AST::LeftValExpr& node, Operand* basePtr);
 
       private:
         LoadInst* createLoadInst(DataType t, Operand* ptr, size_t resReg);
@@ -223,6 +289,8 @@ namespace ME
         BrCondInst*   createBranchInst(size_t condReg, size_t trueTar, size_t falseTar);
         BrUncondInst* createBranchInst(size_t tar);
 
+        void        insertAllocaInst(DataType t, size_t ptrReg);
+        void        insertAllocaInst(DataType t, size_t ptrReg, const std::vector<int>& dims);
         AllocaInst* createAllocaInst(DataType t, size_t ptrReg);
         AllocaInst* createAllocaInst(DataType t, size_t ptrReg, std::vector<int> dims);
 

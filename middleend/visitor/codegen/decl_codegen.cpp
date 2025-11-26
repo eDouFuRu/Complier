@@ -37,61 +37,70 @@ namespace ME
 
     void ASTCodeGen::visit(FE::AST::VarDeclaration& node, Module* m)
     {
+        (void)m;
+        // 仅在函数体内生成局部变量（全局已在 Root 中处理）
+        if (!curFunc) return;
         if (!node.decls) return;
-
+        DataType baseDt = convert(node.type);
         for (auto* decl : *node.decls)
         {
-            if (!decl || !decl->lval) continue;
+            if (!decl) continue;
             auto* lval = dynamic_cast<FE::AST::LeftValExpr*>(decl->lval);
-            if (!lval || !lval->entry) continue;
-
-            // 根据 VarAttr 判断是否为数组 / 维度信息
-            DataType dt = DataType::I32;
-            if (node.type)
-            {
-                switch (node.type->getBaseType())
-                {
-                    case FE::AST::Type_t::INT:
-                    case FE::AST::Type_t::LL: dt = DataType::I32; break;
-                    case FE::AST::Type_t::FLOAT: dt = DataType::F32; break;
-                    default: dt = DataType::I32; break;
-                }
-            }
-
-            // 查询符号属性
-            std::vector<int> dims;
-            auto              it = glbSymbols.find(lval->entry);
-            if (it != glbSymbols.end()) dims = it->second.arrayDims;
-
+            if (!lval) continue;
             size_t ptrReg = getNewRegId();
-            AllocaInst* alloca = nullptr;
-            if (dims.empty())
-                alloca = createAllocaInst(dt, ptrReg);
-            else
-            {
-                alloca = createAllocaInst(dt, ptrReg, dims);
-                // 记录局部数组的维度信息，供 GEP 使用
-                reg2attr[ptrReg] = it->second;
-            }
-            insert(alloca);
-            name2reg.addSymbol(lval->entry, ptrReg);
+            FE::AST::VarAttr varAttr = decl->attr.varAttr;
+            auto              dims    = normalizeArrayDims(&varAttr);
+            varAttr.arrayDims         = dims;
 
-            // 可选初始化表达式：decl->init
+            if (!dims.empty())
+                insertAllocaInst(baseDt, ptrReg, dims);
+            else
+                insertAllocaInst(baseDt, ptrReg);
+
+            if (lval->entry)
+            {
+                name2reg.addSymbol(lval->entry, ptrReg);
+                name2reg.setSymbolAttr(lval->entry, varAttr);
+            }
+
+            Operand* ptrOp = getRegOperand(ptrReg);
             if (decl->init)
             {
-                // 标量：直接表达式求值 + store
-                if (dims.empty())
+                if (!dims.empty())
                 {
-                    apply(*this, *decl->init, m);
-                    size_t valReg = getMaxReg();
-                    auto*  st     = createStoreInst(dt, valReg, getRegOperand(ptrReg));
-                    insert(st);
+                    storeArrayInitializer(decl->init, ptrOp, baseDt, dims, m);
+                }
+                else if (auto* initExpr = dynamic_cast<FE::AST::Initializer*>(decl->init))
+                {
+                    if (initExpr->init_val)
+                    {
+                        apply(*this, *initExpr->init_val, m);
+                        size_t   initReg = getMaxReg();
+                        DataType initDt  = convert(initExpr->init_val->attr.val.value.type);
+                        if (initDt != baseDt)
+                        {
+                            auto insts = createTypeConvertInst(initDt, baseDt, initReg);
+                            for (auto* inst : insts) insert(inst);
+                            initReg = getMaxReg();
+                        }
+                        insert(createStoreInst(baseDt, initReg, ptrOp));
+                    }
+                }
+            }
+            else
+            {
+                if (!dims.empty())
+                {
+                    zeroInitializeMemory(ptrOp, baseDt, dims);
                 }
                 else
                 {
-                    // 数组局部初始化：当前实验框架通常不强制要求；
-                    // 如需支持，可在此根据 InitializerList 展开为多次 store。
-                    apply(*this, *decl->init, m);
+                    size_t zeroReg = getNewRegId();
+                    if (baseDt == DataType::F32)
+                        insert(createArithmeticF32Inst_ImmeAll(Operator::FADD, 0.0f, 0.0f, zeroReg));
+                    else
+                        insert(createArithmeticI32Inst_ImmeAll(Operator::ADD, 0, 0, zeroReg));
+                    insert(createStoreInst(baseDt, zeroReg, ptrOp));
                 }
             }
         }

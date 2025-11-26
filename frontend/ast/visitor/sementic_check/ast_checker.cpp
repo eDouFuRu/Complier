@@ -69,7 +69,8 @@ namespace FE::AST
 
         // int getarray(int a[])
         auto getarray_params = new std::vector<ParamDeclarator*>();
-        auto getarray_param  = new ParamDeclarator(TypeFactory::getPtrType(intType), SymEnt::getEntry("a"));
+        auto getarray_param  = new ParamDeclarator(intType, SymEnt::getEntry("a"));
+        getarray_param->type = TypeFactory::getPtrType(intType);
         getarray_param->attr.val.value.type = TypeFactory::getPtrType(intType);
         getarray_params->push_back(getarray_param);
         funcDecls[getarray] = new FuncDeclStmt(intType, getarray, getarray_params);
@@ -79,7 +80,8 @@ namespace FE::AST
 
         // int getfarray(float a[])
         auto getfarray_params = new std::vector<ParamDeclarator*>();
-        auto getfarray_param  = new ParamDeclarator(TypeFactory::getPtrType(floatType), SymEnt::getEntry("a"));
+        auto getfarray_param  = new ParamDeclarator(floatType, SymEnt::getEntry("a"));
+        getfarray_param->type = TypeFactory::getPtrType(floatType);
         getfarray_param->attr.val.value.type = TypeFactory::getPtrType(floatType);
         getfarray_params->push_back(getfarray_param);
         funcDecls[getfarray] = new FuncDeclStmt(intType, getfarray, getfarray_params);
@@ -102,7 +104,8 @@ namespace FE::AST
         auto putarray_params                 = new std::vector<ParamDeclarator*>();
         auto putarray_param1                 = new ParamDeclarator(intType, SymEnt::getEntry("n"));
         putarray_param1->attr.val.value.type = intType;
-        auto putarray_param2 = new ParamDeclarator(TypeFactory::getPtrType(intType), SymEnt::getEntry("a"));
+        auto putarray_param2 = new ParamDeclarator(intType, SymEnt::getEntry("a"));
+        putarray_param2->type = TypeFactory::getPtrType(intType);
         putarray_param2->attr.val.value.type = TypeFactory::getPtrType(intType);
         putarray_params->push_back(putarray_param1);
         putarray_params->push_back(putarray_param2);
@@ -119,7 +122,8 @@ namespace FE::AST
         auto putfarray_params                 = new std::vector<ParamDeclarator*>();
         auto putfarray_param1                 = new ParamDeclarator(intType, SymEnt::getEntry("n"));
         putfarray_param1->attr.val.value.type = intType;
-        auto putfarray_param2 = new ParamDeclarator(TypeFactory::getPtrType(floatType), SymEnt::getEntry("a"));
+        auto putfarray_param2 = new ParamDeclarator(floatType, SymEnt::getEntry("a"));
+        putfarray_param2->type = TypeFactory::getPtrType(floatType);
         putfarray_param2->attr.val.value.type = TypeFactory::getPtrType(floatType);
         putfarray_params->push_back(putfarray_param1);
         putfarray_params->push_back(putfarray_param2);

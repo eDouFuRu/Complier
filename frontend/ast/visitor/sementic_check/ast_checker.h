@@ -11,6 +11,17 @@
 
 namespace FE::AST
 {
+  struct FuncParamInfo
+  {
+    FE::Sym::Entry* entry;
+    Type*           type;
+    bool            isPointer;
+
+    FuncParamInfo(FE::Sym::Entry* e = nullptr, Type* t = nullptr, bool ptr = false)
+      : entry(e), type(t), isPointer(ptr)
+    {}
+  };
+
     /*
      * Lab 3-1: 语义分析器 (Semantic Analyzer)
      *
@@ -39,9 +50,10 @@ namespace FE::AST
     class ASTChecker : public Checker_t
     {
       private:
-        FE::Sym::SymTable                        symTable;
-        std::map<FE::Sym::Entry*, VarAttr>       glbSymbols;
-        std::map<FE::Sym::Entry*, FuncDeclStmt*> funcDecls;
+        FE::Sym::SymTable                                         symTable;
+        std::map<FE::Sym::Entry*, VarAttr>                        glbSymbols;
+        std::map<FE::Sym::Entry*, FuncDeclStmt*>                  funcDecls;
+        std::map<FE::Sym::Entry*, std::vector<FuncParamInfo>>     funcParams;
 
         bool mainExists;
 
@@ -90,8 +102,9 @@ namespace FE::AST
         }
 
       public:
-        const std::map<FE::Sym::Entry*, VarAttr>&       getGlbSymbols() const { return glbSymbols; }
-        const std::map<FE::Sym::Entry*, FuncDeclStmt*>& getFuncDecls() const { return funcDecls; }
+        const std::map<FE::Sym::Entry*, VarAttr>&               getGlbSymbols() const { return glbSymbols; }
+        const std::map<FE::Sym::Entry*, FuncDeclStmt*>&         getFuncDecls() const { return funcDecls; }
+        const std::map<FE::Sym::Entry*, std::vector<FuncParamInfo>>& getFuncParams() const { return funcParams; }
 
       private:
         // Basic AST nodes
@@ -135,6 +148,21 @@ namespace FE::AST
         ExprValue typeInfer(const ExprValue& operand, Operator op, const Node& node, bool& hasError);
         // 对二元表达式，若 lhs 与 rhs 的 isConstexpr 都为 true，则返回的 Value 也为编译期常量
         ExprValue typeInfer(const ExprValue& lhs, const ExprValue& rhs, Operator op, const Node& node, bool& hasError);
+
+      private:
+        bool extractArrayDims(std::vector<ExprNode*>* dimExprs, VarAttr& attr, bool allowFirstUnsized, int lineNum);
+        size_t   calcArraySize(const std::vector<int>& dims) const;
+        size_t   calcSubarrayStride(const std::vector<int>& dims, size_t level) const;
+        VarValue makeZeroValue(Type* type) const;
+        VarValue convertConstValue(const ExprValue& expr, Type* targetType) const;
+        void     flattenInitializer(InitDecl* init, std::vector<Initializer*>& leaves) const;
+        bool     finalizeFlexibleArrayDim(VarAttr& attr, size_t initializerCount, const std::string& name,
+          bool hasInitializer);
+        bool buildConstInitList(Type* baseType, InitDecl* init, VarAttr& attr, const std::string& name);
+        bool assignArrayInitializer(Type* baseType, InitDecl* init, const std::vector<int>& dims, size_t level,
+          std::vector<VarValue>& buffer, size_t& cursor, const std::string& name, size_t blockStart = 0);
+        bool assignScalarInitializer(
+          Type* baseType, Initializer* init, std::vector<VarValue>& buffer, size_t& cursor, const std::string& name);
     };
 }  // namespace FE::AST
 

@@ -31,12 +31,21 @@ namespace FE::AST
         symTable.enterScope();
 
         bool ok = true;
+        auto& paramInfos = funcParams[entry];
+        paramInfos.clear();
         if (node.params)
         {
             for (auto* p : *node.params)
             {
                 if (!p) continue;
                 ok &= apply(*this, *p);
+
+                bool isArrayParam = (p->dims && !p->dims->empty());
+                Type* paramType   = p->type;
+                if (isArrayParam && paramType)
+                    paramType = TypeFactory::getPtrType(paramType);
+                bool isPtr = paramType && paramType->getTypeGroup() == TypeGroup::POINTER;
+                paramInfos.emplace_back(p->entry, paramType, isPtr);
             }
         }
 
@@ -85,15 +94,41 @@ namespace FE::AST
             return true;
         }
 
+        if (curFuncRetType == voidType)
+        {
+            errors.push_back("Void function should not return a value at line " + std::to_string(node.line_num));
+            return false;
+        }
+
         bool ok = apply(*this, *node.retExpr);
-        (void)ok;
+        if (!ok) return false;
+
+        Type* retExprType = node.retExpr->attr.val.value.type;
+        if (!retExprType || retExprType == voidType)
+        {
+            errors.push_back("Return expression has void type at line " + std::to_string(node.line_num));
+            return false;
+        }
         return true;
     }
 
     bool ASTChecker::visit(WhileStmt& node)
     {
         bool ok = true;
-        if (node.cond) ok &= apply(*this, *node.cond);
+        if (node.cond)
+        {
+            ok &= apply(*this, *node.cond);
+            if (node.cond)
+            {
+                Type* condType = node.cond->attr.val.value.type;
+                if (!condType || condType == voidType)
+                {
+                    errors.push_back("While condition has void type at line " +
+                        std::to_string(node.cond->line_num));
+                    ok = false;
+                }
+            }
+        }
 
         ++loopDepth;
         if (node.body) ok &= apply(*this, *node.body);
@@ -105,7 +140,20 @@ namespace FE::AST
     bool ASTChecker::visit(IfStmt& node)
     {
         bool ok = true;
-        if (node.cond) ok &= apply(*this, *node.cond);
+        if (node.cond)
+        {
+            ok &= apply(*this, *node.cond);
+            if (node.cond)
+            {
+                Type* condType = node.cond->attr.val.value.type;
+                if (!condType || condType == voidType)
+                {
+                    errors.push_back("If condition has void type at line " +
+                        std::to_string(node.cond->line_num));
+                    ok = false;
+                }
+            }
+        }
         if (node.thenStmt) ok &= apply(*this, *node.thenStmt);
         if (node.elseStmt) ok &= apply(*this, *node.elseStmt);
         return ok;
@@ -138,7 +186,20 @@ namespace FE::AST
         bool ok = true;
         symTable.enterScope();
         if (node.init) ok &= apply(*this, *node.init);
-        if (node.cond) ok &= apply(*this, *node.cond);
+        if (node.cond)
+        {
+            ok &= apply(*this, *node.cond);
+            if (node.cond)
+            {
+                Type* condType = node.cond->attr.val.value.type;
+                if (!condType || condType == voidType)
+                {
+                    errors.push_back("For condition has void type at line " +
+                        std::to_string(node.cond->line_num));
+                    ok = false;
+                }
+            }
+        }
 
         ++loopDepth;
         if (node.body) ok &= apply(*this, *node.body);
