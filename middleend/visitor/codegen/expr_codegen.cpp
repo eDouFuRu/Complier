@@ -212,6 +212,21 @@ namespace ME
         {
             for (const auto& info : paramIt->second) expectTypes.push_back(convert(info.type));
         }
+        else if (fIt != funcDecls.end())
+        {
+            auto* decl = fIt->second;
+            if (decl && decl->params)
+            {
+                for (auto* param : *decl->params)
+                {
+                    if (!param) continue;
+                    auto* paramType = param->type;
+                    bool   isArrayParam = param->dims && !param->dims->empty();
+                    if (isArrayParam && paramType) paramType = FE::AST::TypeFactory::getPtrType(paramType);
+                    expectTypes.push_back(convert(paramType));
+                }
+            }
+        }
         if (node.args)
         {
             for (size_t idx = 0; idx < node.args->size(); ++idx)

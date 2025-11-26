@@ -81,17 +81,33 @@ namespace ME
                 {
                     if (initExpr->init_val && initExpr->init_val->attr.val.isConstexpr)
                     {
-                        auto baseT = initExpr->init_val->attr.val.value.type->getBaseType();
-                        if (baseT == FE::AST::Type_t::INT || baseT == FE::AST::Type_t::LL)
+                        const auto& constVal = initExpr->init_val->attr.val.value;
+                        Operand*    immOp    = nullptr;
+                        switch (dt)
                         {
-                            int imm = initExpr->init_val->attr.val.value.getInt();
-                            m->globalVars.emplace_back(new GlbVarDeclInst(dt, entry->getName(), getImmeI32Operand(imm)));
-                            continue;
+                            case DataType::F32:
+                            {
+                                float fimm = constVal.getFloat();
+                                immOp       = getImmeF32Operand(fimm);
+                                break;
+                            }
+                            case DataType::I1:
+                            {
+                                int bimm = constVal.getBool() ? 1 : 0;
+                                immOp    = getImmeI32Operand(bimm);
+                                break;
+                            }
+                            case DataType::I32:
+                            default:
+                            {
+                                int imm = constVal.getInt();
+                                immOp    = getImmeI32Operand(imm);
+                                break;
+                            }
                         }
-                        else if (baseT == FE::AST::Type_t::FLOAT)
+                        if (immOp)
                         {
-                            float fimm = initExpr->init_val->attr.val.value.getFloat();
-                            m->globalVars.emplace_back(new GlbVarDeclInst(dt, entry->getName(), getImmeF32Operand(fimm)));
+                            m->globalVars.emplace_back(new GlbVarDeclInst(dt, entry->getName(), immOp));
                             continue;
                         }
                     }
