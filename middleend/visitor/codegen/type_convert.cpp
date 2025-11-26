@@ -302,6 +302,39 @@ namespace ME
 
         DataType lhsType = convert(lhs.attr.val.value.type);
         DataType rhsType = convert(rhs.attr.val.value.type);
+
+        auto ensureScalarOperand = [&](FE::AST::ExprNode& expr, size_t& reg, DataType& type) {
+            auto deduceFallbackType = [&](FE::AST::LeftValExpr* lval) {
+                const auto* attr = lval ? getVarAttr(lval->entry) : nullptr;
+                DataType     scalarType = deduceScalarDataType(attr, expr.attr.val.value.type);
+                if (scalarType == DataType::UNK || scalarType == DataType::VOID) scalarType = DataType::I32;
+                return scalarType;
+            };
+
+            if (type == DataType::PTR)
+            {
+                auto* lvalExpr = dynamic_cast<FE::AST::LeftValExpr*>(&expr);
+                if (!lvalExpr) ERROR("Pointer operand in binary expression is not an lvalue");
+                auto it = lval2ptr.find(lvalExpr);
+                if (it == lval2ptr.end()) ERROR("Failed to locate pointer operand for lvalue");
+                DataType scalarType = deduceFallbackType(lvalExpr);
+                size_t  loadReg    = getNewRegId();
+                block->insert(createLoadInst(scalarType, it->second, loadReg));
+                reg  = loadReg;
+                type = scalarType;
+                return;
+            }
+
+            if (type == DataType::UNK || type == DataType::VOID)
+            {
+                auto* lvalExpr = dynamic_cast<FE::AST::LeftValExpr*>(&expr);
+                type           = deduceFallbackType(lvalExpr);
+            }
+        };
+
+        ensureScalarOperand(lhs, lhsReg, lhsType);
+        ensureScalarOperand(rhs, rhsReg, rhsType);
+
         ASSERT(lhsType == DataType::I1 || lhsType == DataType::I32 || lhsType == DataType::F32);
         ASSERT(rhsType == DataType::I1 || rhsType == DataType::I32 || rhsType == DataType::F32);
         DataType pType = promoteType(lhsType, rhsType);
