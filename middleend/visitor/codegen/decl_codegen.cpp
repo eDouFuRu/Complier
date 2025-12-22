@@ -49,11 +49,11 @@ namespace ME
             if (!lval) continue;
             size_t ptrReg = getNewRegId();
             FE::AST::VarAttr varAttr = decl->attr.varAttr;
-            auto              dims    = normalizeArrayDims(&varAttr);
+            auto              dims    = normalizeArrayDims(&varAttr); // 归一化维度：去掉不定长/非正首维，形如 [5][4][3]
             varAttr.arrayDims         = dims;
 
             if (!dims.empty())
-                insertAllocaInst(baseDt, ptrReg, dims);
+                insertAllocaInst(baseDt, ptrReg, dims); // 局部数组：在入口块前插 alloca elemType [dims]
             else
                 insertAllocaInst(baseDt, ptrReg);
 
@@ -68,6 +68,13 @@ namespace ME
             {
                 if (!dims.empty())
                 {
+                    // 数组初始化：先 memset 0，再按初始化列表逐元素写入。
+                    // 对于示例 int a[5][4][3] = {{{2,3},1}};
+                    //   dims = {5,4,3}，totalElems = 5*4*3=60
+                    //   emitArrayInitializer 按行主序线性游标 cursor 写：
+                    //     blockStart=0, stride=4*3=12（每个第一维块），processed 追踪已填子块；
+                    //     child list {{{2,3},1}} 先递归填 level=1 子块，stride=3（第二维），
+                    //       在最内层 scalar emit：cursor 对应多维索引线性化 -> (0,0,0)=2, (0,0,1)=3, (0,0,2)=1，剩余元素保持 0。
                     storeArrayInitializer(decl->init, ptrOp, baseDt, dims, m);
                 }
                 else if (auto* initExpr = dynamic_cast<FE::AST::Initializer*>(decl->init))

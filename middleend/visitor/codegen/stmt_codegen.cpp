@@ -138,9 +138,9 @@ namespace ME
         Block* endBlock  = createBlock();
         size_t condLabel = condBlock->blockId;
         size_t bodyLabel = bodyBlock->blockId;
-        size_t endLabel  = endBlock->blockId;
+        size_t endLabel  = endBlock->blockId;//先创建 condBlock/bodyBlock/endBlock，取它们的 blockId 为 condLabel/bodyLabel/endLabel。
         // 跳转到条件
-        insert(createBranchInst(condLabel));
+        insert(createBranchInst(condLabel));//当前块先插入无条件跳转到 condLabel  
         // 条件块
         enterBlock(condLabel);
         apply(*this, *node.cond, m);
@@ -152,9 +152,9 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             condReg = getMaxReg();
         }
-        insert(createBranchInst(condReg, bodyLabel, endLabel));
+        insert(createBranchInst(condReg, bodyLabel, endLabel));// 进入 condBlock：计算条件表达式，如果不是 i1 就用 createTypeConvertInst 转成 i1，然后生成条件分支 br cond, bodyLabel, endLabel
         // 循环标签记录
-        pushLoopLabels(condLabel, endLabel);
+        pushLoopLabels(condLabel, endLabel);// 压栈循环标签（pushLoopLabels(condLabel, endLabel)），进入 bodyBlock 生成循环体；若块末没有终结符，则补一个回跳到 condLabel。
         // 体块
         enterBlock(bodyLabel);
         if (node.body) apply(*this, *node.body, m);
@@ -162,7 +162,7 @@ namespace ME
             insert(createBranchInst(condLabel));
         // 退出块
         enterBlock(endLabel);
-        popLoopLabels();
+        popLoopLabels(); //最后进入 endBlock 并弹出循环标签（供 break/continue 使用）。
     }
 
     void ASTCodeGen::visit(FE::AST::IfStmt& node, Module* m)
@@ -173,7 +173,7 @@ namespace ME
         Block* endBlock  = createBlock();
         size_t thenLabel = thenBlock->blockId;
         size_t endLabel  = endBlock->blockId;
-        size_t elseLabel = elseBlock ? elseBlock->blockId : endLabel;
+        size_t elseLabel = elseBlock ? elseBlock->blockId : endLabel;//创建 thenBlock、可选的 elseBlock、endBlock；elseLabel 若不存在则直接用 endLabel。
         apply(*this, *node.cond, m);
         size_t condReg = getMaxReg();
         DataType cTy   = convert(node.cond->attr.val.value.type);
@@ -183,7 +183,7 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             condReg = getMaxReg();
         }
-        insert(createBranchInst(condReg, thenLabel, elseLabel));
+        insert(createBranchInst(condReg, thenLabel, elseLabel));//计算条件，必要时转为 i1，插入条件分支 br cond, thenLabel, elseLabel。
         // then
         enterBlock(thenLabel);
         if (node.thenStmt) apply(*this, *node.thenStmt, m);
@@ -194,9 +194,9 @@ namespace ME
             enterBlock(elseLabel);
             apply(*this, *node.elseStmt, m);
             if (blockNeedsTerminator(curBlock)) insert(createBranchInst(endLabel));
-        }
+        }//then 分支生成后若无终结符，补跳到 endLabel；else 分支同理。
         // end
-        enterBlock(endLabel);
+        enterBlock(endLabel);//最后进入 endBlock 作为合流块。
     }
 
     void ASTCodeGen::visit(FE::AST::BreakStmt& node, Module* m)
@@ -209,7 +209,7 @@ namespace ME
     {
         (void)node; (void)m;
         if (inLoop()) insert(createBranchInst(curLoopStart()));
-    }
+    }// 直接用循环栈的 curLoopEnd()/curLoopStart() 生成无条件跳转，依赖前述 pushLoopLabels
 
     void ASTCodeGen::visit(FE::AST::ForStmt& node, Module* m)
     {
@@ -224,7 +224,7 @@ namespace ME
         size_t bodyLabel = bodyBlock->blockId;
         size_t stepLabel = stepBlock->blockId;
         size_t endLabel  = endBlock->blockId;
-        insert(createBranchInst(condLabel));
+        insert(createBranchInst(condLabel));//创建 cond/body/step/end 四块，init 在当前块先执行，插入无条件跳转 br condLabel，然后跳 cond。
         // 条件
         enterBlock(condLabel);
         if (node.cond)
@@ -244,8 +244,8 @@ namespace ME
         {
             // 无条件进入 body
             insert(createBranchInst(bodyLabel));
-        }
-        pushLoopLabels(stepLabel, endLabel); // continue 跳 step，break 跳 end
+        }// condBlock 计算/判断（无条件则直跳 body），br cond, body, end。
+        pushLoopLabels(stepLabel, endLabel); // continue 跳 step，break 跳 end ; 
         // body
         enterBlock(bodyLabel);
         if (node.body) apply(*this, *node.body, m);
@@ -253,9 +253,9 @@ namespace ME
         // step
         enterBlock(stepLabel);
         if (node.step) apply(*this, *node.step, m);
-        if (blockNeedsTerminator(curBlock)) insert(createBranchInst(condLabel));
+        if (blockNeedsTerminator(curBlock)) insert(createBranchInst(condLabel));//生成步进；若无终结符则补 br condLabel，形成回边。
         // end
         enterBlock(endLabel);
-        popLoopLabels();
+        popLoopLabels();// body 末尾若缺终结符则跳 step；step 执行后若缺终结符则跳 cond；最后进入 end。
     }
 }  // namespace ME

@@ -13,9 +13,9 @@ namespace FE::AST
         Type_t kindA = a->getBaseType();
         Type_t kindB = b->getBaseType();
 
-        if (kindA == Type_t::FLOAT || kindB == Type_t::FLOAT) return floatType;
-        if (kindA == Type_t::LL || kindB == Type_t::LL) return llType;
-        return intType;
+        if (kindA == Type_t::FLOAT || kindB == Type_t::FLOAT) return floatType; // 浮点优先：任一为 float -> float
+        if (kindA == Type_t::LL || kindB == Type_t::LL) return llType;         // 其次 long long
+        return intType;                                                        // 否则整型提升到 int
     }
 
     static Type* getResultType(Type* operandType, Operator op)
@@ -23,7 +23,7 @@ namespace FE::AST
         if (op == Operator::GT || op == Operator::GE || op == Operator::LT || op == Operator::LE ||
             op == Operator::EQ || op == Operator::NEQ || op == Operator::AND || op == Operator::OR ||
             op == Operator::NOT)
-            return boolType;
+            return boolType; // 比较/逻辑运算统一返回 bool（I1）
 
         if (op == Operator::ADD || op == Operator::SUB)
             if (operandType->getBaseType() == Type_t::BOOL) return intType;
@@ -162,12 +162,12 @@ namespace FE::AST
         result.isConstexpr = lhs.isConstexpr && rhs.isConstexpr;
         result.value.type  = resultType;
 
-        if ((op == Operator::DIV || op == Operator::MOD) && rhs.isConstexpr)
+        if ((op == Operator::DIV || op == Operator::MOD) && rhs.isConstexpr) // 仅在右操作数编译期可知时做除零/模零检查
         {
             T rvalue = getValue<T>(rhs.value);
             if (rvalue == 0)
             {
-                errors.push_back(toString(op) + " operation with zero divisor at line " + std::to_string(lineNum));
+            errors.push_back(toString(op) + " operation with zero divisor at line " + std::to_string(lineNum)); // 直接报错并阻断常量折叠，返回 voidType
                 hasError           = true;
                 result.value       = VarValue();
                 result.value.type  = voidType;
@@ -176,7 +176,7 @@ namespace FE::AST
             }
         }
 
-        if (!result.isConstexpr) return result;
+        if (!result.isConstexpr) return result; // 若不是常量表达式，保留类型但不在前端求值
 
         T lvalue = getValue<T>(lhs.value);
         T rvalue = getValue<T>(rhs.value);
@@ -314,9 +314,25 @@ namespace FE::AST
     ExprValue ASTChecker::typeInfer(
         const ExprValue& lhs, const ExprValue& rhs, Operator op, const Node& node, bool& hasError)
     {
-        Type* promotedType = promoteType(lhs.value.type, rhs.value.type);
-        Type* resultType   = getResultType(promotedType, op);
+        Type* promotedType = promoteType(lhs.value.type, rhs.value.type); // 二元隐式类型提升：float > ll > int/bool
+        Type* resultType   = getResultType(promotedType, op);             // 再根据操作符决定最终结果类型（比较->bool 等）
 
         return dispatchBinaryOp(promotedType->getBaseType(), lhs, rhs, op, resultType, errors, node.line_num, hasError);
     }
+
+    // 示例：const int a = 5; int b = a + 3.5 + !a;
+    //   AST 结构（简化）：
+    //     Decl a (const int, init=Literal 5 类型=int)
+    //     Decl b (int, init=Binary(+)
+    //         lhs = Binary(+, lhs=Identifier a 类型=int, rhs=Literal 3.5 类型=float)
+    //         rhs = Unary(!, operand=Identifier a 类型=int)
+    //     )
+    //   类型推导：
+    //     identifier a -> int（常量，但类型仍为 int）
+    //     literal 3.5 -> float
+    //     lhs Binary(+)：promoteType(int,float)=float，resultType=float
+    //       dispatchBinaryOp 以 float 计算，结果类型 float
+    //     rhs Unary(!)：operand int，getResultType -> bool，dispatchUnaryOp 以 int 求值，结果 bool
+    //     顶层 Binary(+)：左 float，右 bool；promoteType(float,bool)=float，resultType=float
+    //       bool 参与加法被提升为 float（先 bool->int，再 int->float），最终 b 的类型为 float（此实现中语义为 float），后端再根据声明 int b 可能触发类型检查/转换
 }  // namespace FE::AST

@@ -105,7 +105,7 @@ namespace ME
         // 当前块中计算 lhs
         apply(*this, lhs, m);
         size_t lhsReg  = getMaxReg();
-        DataType lhsTy = convert(lhs.attr.val.value.type);
+        DataType lhsTy = convert(lhs.attr.val.value.type); // 先算 lhs，必要时再转成 i1 参与短路判断
         // 转换为 i1
         if (lhsTy != DataType::I1)
         {
@@ -113,14 +113,14 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             lhsReg = getMaxReg();
         }
-        size_t predFalse = curBlock->blockId;
+        size_t predFalse = curBlock->blockId; // lhs 为假直接落到汇合块，记录这个前驱用于 phi
         // 创建 RHS 与结束块
         Block* rhsBlock = createBlock();
         Block* endBlock = createBlock();
         size_t rhsLabel = rhsBlock->blockId;
         size_t endLabel = endBlock->blockId;
-        insert(createBranchInst(lhsReg, rhsLabel, endLabel));
-        // 进入 RHS
+        insert(createBranchInst(lhsReg, rhsLabel, endLabel)); // lhs 真跳 rhs，假跳 end，实现 && 短路
+        // 进入 RHS 
         enterBlock(rhsLabel);
         apply(*this, rhs, m);
         size_t rhsReg  = getMaxReg();
@@ -131,11 +131,11 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             rhsReg = getMaxReg();
         }
-        size_t rhsExitLabel = curBlock->blockId;
-        insert(createBranchInst(endLabel));
+        size_t rhsExitLabel = curBlock->blockId; // rhs 计算完所在块，提供 phi 另一条 incoming
+        insert(createBranchInst(endLabel));      // rhs 跑完无条件并入 end
         // 汇合块
         enterBlock(endLabel);
-        size_t phiRes = getNewRegId();
+        size_t phiRes = getNewRegId();            // phi 汇合真假两路：假路常量 0，真路 rhs 结果
         auto*  phi    = new PhiInst(DataType::I1, getRegOperand(phiRes));
         phi->addIncoming(getImmeI32Operand(0), getLabelOperand(predFalse));
         phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsExitLabel));
@@ -154,13 +154,13 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             lhsReg = getMaxReg();
         }
-        size_t predTrue = curBlock->blockId;
+        size_t predTrue = curBlock->blockId; // lhs 为真直接作为真值并入 end
         Block* rhsBlock = createBlock();
         Block* endBlock = createBlock();
         size_t rhsLabel = rhsBlock->blockId;
         size_t endLabel = endBlock->blockId;
         // 如果 lhs 为真直接跳 end（结果为真），否则进入 rhs
-        insert(createBranchInst(lhsReg, endLabel, rhsLabel));
+        insert(createBranchInst(lhsReg, endLabel, rhsLabel)); // lhs 真短路到 end，假进入 rhs
         enterBlock(rhsLabel);
         apply(*this, rhs, m);
         size_t rhsReg  = getMaxReg();
@@ -171,10 +171,10 @@ namespace ME
             for (auto* inst : insts) insert(inst);
             rhsReg = getMaxReg();
         }
-        size_t rhsExitLabel = curBlock->blockId;
-        insert(createBranchInst(endLabel));
+        size_t rhsExitLabel = curBlock->blockId; // rhs 完成所在块，供 phi 的假路
+        insert(createBranchInst(endLabel));      // rhs 完成后汇合到 end
         enterBlock(endLabel);
-        size_t phiRes = getNewRegId();
+        size_t phiRes = getNewRegId();            // phi：真路直接拿 lhs，假路拿 rhs
         auto*  phi    = new PhiInst(DataType::I1, getRegOperand(phiRes));
         phi->addIncoming(getRegOperand(lhsReg), getLabelOperand(predTrue));
         phi->addIncoming(getRegOperand(rhsReg), getLabelOperand(rhsExitLabel));

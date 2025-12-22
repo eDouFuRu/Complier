@@ -13,7 +13,7 @@ namespace FE::Sym
             private:
                 struct Scope
                 {
-                        std::map<Entry*, FE::AST::VarAttr> symbols;
+                        std::map<Entry*, FE::AST::VarAttr> symbols; // 单作用域内：符号 -> 变量属性（类型/维度/const 等）
                 };
 
                 std::vector<Scope> scopes;

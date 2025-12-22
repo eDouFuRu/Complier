@@ -118,7 +118,7 @@ namespace FE::AST
     bool ASTChecker::visit(CallExpr& node)
     {
         auto* entry = node.func;
-        auto  it    = funcDecls.find(entry);
+        auto  it    = funcDecls.find(entry); // 先查 funcDecls，确保函数在符号表/库函数表中有声明
         if (it == funcDecls.end())
         {
             errors.push_back("Call to undefined function '" + entry->getName() + "'");
@@ -130,7 +130,7 @@ namespace FE::AST
         FuncDeclStmt* decl = it->second;
         size_t        expect = decl->params ? decl->params->size() : 0;
         size_t        actual = node.args ? node.args->size() : 0;
-        bool          ok     = true;
+        bool          ok     = true; // 根据已注册原型对比实参与形参数量
 
         if (expect != actual)
         {
@@ -145,19 +145,19 @@ namespace FE::AST
             {
                 auto* arg = (*node.args)[idx];
                 if (!arg) continue;
-                ok &= apply(*this, *arg);
+                ok &= apply(*this, *arg); // 递归检查每个实参表达式
 
                 Type* argType = arg->attr.val.value.type;
                 if (!argType || argType == voidType)
                 {
                     errors.push_back("Argument " + std::to_string(idx + 1) + " of function '" + entry->getName() +
-                        "' has void type");
+                        "' has void type"); // 拒绝 void 实参，防止非法库函数调用
                     ok = false;
                 }
             }
         }
 
-        node.attr.val.value.type  = decl->retType;
+        node.attr.val.value.type  = decl->retType; // 将返回类型写回，后续类型传播依赖库函数原型
         node.attr.val.isConstexpr = false;
         return ok;
     }
