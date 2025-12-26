@@ -1,0 +1,10 @@
+int add() {
+    return 42;
+}
+
+int main() {
+    int x = add();
+    putint(x);
+    putch(10);
+    return 0;
+}

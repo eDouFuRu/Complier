@@ -1,0 +1,11 @@
+int double_val(int x) {
+    return x * 2;
+}
+
+int main() {
+    int n = getint();
+    int result = double_val(n);
+    putint(result);
+    putch(10);
+    return 0;
+}

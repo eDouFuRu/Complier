@@ -1,0 +1,18 @@
+int add(int a, int b) {
+    return a + b;
+}
+
+int add3(int a, int b, int c) {
+    return add(add(a, b), c);
+}
+
+int add4(int a, int b, int c, int d) {
+    return add(add3(a, b, c), d);
+}
+
+int main() {
+    int result = add4(1, 2, 3, 4);
+    putint(result);
+    putch(10);
+    return 0;
+}

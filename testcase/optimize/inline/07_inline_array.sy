@@ -1,0 +1,23 @@
+int arr[10];
+
+int sumArray(int n) {
+    int sum = 0;
+    int i = 0;
+    while (i < n) {
+        sum = sum + arr[i];
+        i = i + 1;
+    }
+    return sum;
+}
+
+int main() {
+    int i = 0;
+    while (i < 5) {
+        arr[i] = i * 2;
+        i = i + 1;
+    }
+    int result = sumArray(5);
+    putint(result);
+    putch(10);
+    return 0;
+}

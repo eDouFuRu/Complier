@@ -1,0 +1,15 @@
+int compute(int x) {
+    return x * 2 + 1;
+}
+
+int main() {
+    int sum = 0;
+    int i = 0;
+    while (i < 5) {
+        sum = sum + compute(i);
+        i = i + 1;
+    }
+    putint(sum);
+    putch(10);
+    return 0;
+}
