@@ -97,7 +97,7 @@ def execute_ir(input,output,opt,stdin,stdout,testout):
         print("\033[91mWrong Answer on \033[0m"+input)
         return 0
 
-input_folders = ["basic_mem2reg","mem2reg","eliUnreachablebb"]
+input_folders = ["basic_mem2reg","mem2reg","eliUnreachablebb","inline","adce"]
 output_folder = "test_output"
 opt_arg = "-O1"
 
@@ -135,6 +135,20 @@ for input_name in input_folders:
                                 break  
                         if(is_alloca==0):
                             print("\033[92mOptimize Test Passed on \033[0m"+file)  
+
+            if(input_name=="inline"):
+                # Inline test: ensure call to the tiny helper is eliminated.
+                result_ll = name + ".ll"
+                with open(output_folder+"/"+result_ll) as res:
+                    try:
+                        resfile = res.read()
+                    except Exception as e:
+                        print("\033[91mUnknown Error on \033[0m"+result_ll+", \033[91mPlease check your output file\033[0m")
+                    else:
+                        if "call i32 @add1" in resfile:
+                            print("\033[91mOptimize Test Failed on \033[0m"+file)
+                        else:
+                            print("\033[92mOptimize Test Passed on \033[0m"+file)
     
 os.system("rm tmp.out")
 os.system("rm a.out")

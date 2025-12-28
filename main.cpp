@@ -10,6 +10,8 @@
 #include <middleend/pass/unify_return.h>
 #include <middleend/pass/remove_unreachable.h>
 #include <middleend/pass/mem2reg.h>
+#include <middleend/pass/inline.h>
+#include <middleend/pass/adce.h>
 
 #include <backend/mir/m_module.h>
 #include <backend/target/registry.h>
@@ -333,6 +335,15 @@ int main(int argc, char** argv)
 
             ME::Mem2RegPass mem2reg;
             mem2reg.runOnModule(m);
+
+            ME::InlinePass inlinePass;
+            inlinePass.runOnModule(m);
+
+            ME::ADCEPass adce;
+            adce.runOnModule(m);
+
+            // Inline/ADCE 可能产生新的不可达块，再清理一次。
+            removeUnreachable.runOnModule(m);
         }
 
         if (step == "-llvm")

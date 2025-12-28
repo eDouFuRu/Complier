@@ -1,0 +1,16 @@
+int add1(int x) {
+  return x + 1;
+}
+
+int main() {
+  int n = getint();
+  int i = 0;
+  int s = 0;
+  while (i < n) {
+    s = s + add1(i);
+    i = i + 1;
+  }
+  putint(s);
+  putch(10);
+  return 0;
+}
