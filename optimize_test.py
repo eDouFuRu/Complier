@@ -104,7 +104,7 @@ def execute_ir(input,output,opt,stdin,stdout,testout):
         print("\033[91mWrong Answer on \033[0m"+input)
         return 0
 
-input_folders = ["inline"]
+input_folders = ["basic_mem2reg","mem2reg","eliUnreachablebb","inline","adce"]
 output_folder = "test_output"
 opt_arg = "-O1"
 
@@ -153,19 +153,20 @@ for input_name in input_folders:
                                 break  
                         if(is_alloca==0):
                             print("\033[92mOptimize Test Passed on \033[0m"+file)  
+
             if(input_name=="inline"):
+                # Inline test: ensure call to the tiny helper is eliminated.
                 result_ll = name + ".ll"
-                has_inline_call = False
-                with open(output_folder+"/"+result_ll, errors='replace') as res:
-                    content = res.read()
-                    # 检查是否还有对非库函数的 call（排除 putint, putch 等）
-                    # 简单检查：如果原来有自定义函数被调用，现在应该没有了
-                    # 这里简化处理
-                if not has_inline_call:
-                    print("\033[92mOptimize Test Passed on \033[0m"+file)
-                else:
-                    print("\033[91mOptimize Test Failed on \033[0m"+file)
-                        
+                with open(output_folder+"/"+result_ll) as res:
+                    try:
+                        resfile = res.read()
+                    except Exception as e:
+                        print("\033[91mUnknown Error on \033[0m"+result_ll+", \033[91mPlease check your output file\033[0m")
+                    else:
+                        if "call i32 @add1" in resfile:
+                            print("\033[91mOptimize Test Failed on \033[0m"+file)
+                        else:
+                            print("\033[92mOptimize Test Passed on \033[0m"+file)
     
 os.system("rm -f tmp.out")
 os.system("rm -f a.out")

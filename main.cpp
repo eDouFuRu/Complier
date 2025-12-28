@@ -10,7 +10,9 @@
 #include <middleend/pass/unify_return.h>
 #include <middleend/pass/remove_unreachable.h>
 #include <middleend/pass/mem2reg.h>
-#include <middleend/pass/transform/inline.h>  
+#include <middleend/pass/inline.h>
+#include <middleend/pass/adce.h>
+
 #include <backend/mir/m_module.h>
 #include <backend/target/registry.h>
 #include <backend/target/target.h>
@@ -333,24 +335,17 @@ int main(int argc, char** argv)
     ME::UnifyReturnPass unifyReturnPass;
     unifyReturnPass.runOnModule(m);
 
-    // Mem2Reg: 将 alloca 提升为 SSA 形式
-    ME::Mem2RegPass mem2reg;
-    mem2reg.runOnModule(m);
-    
-    // ==================== 函数内联 ====================
-    bool inlineChanged = ME::Transform::runFunctionInlining(m);
-    
-    // ==================== 第二轮优化（内联后清理）====================
-    if (inlineChanged)
-    {
-        // 再次删除不可达代码（内联可能引入死代码）
-        ME::RemoveUnreachablePass removeUnreachable2;
-        removeUnreachable2.runOnModule(m);
-        
-        // 再次运行 mem2reg（内联的函数可能有 alloca）
-        ME::Mem2RegPass mem2reg2;
-        mem2reg2.runOnModule(m);
-    }
+            ME::Mem2RegPass mem2reg;
+            mem2reg.runOnModule(m);
+
+            ME::InlinePass inlinePass;
+            inlinePass.runOnModule(m);
+
+            ME::ADCEPass adce;
+            adce.runOnModule(m);
+
+            // Inline/ADCE 可能产生新的不可达块，再清理一次。
+            removeUnreachable.runOnModule(m);
         }
 
         if (step == "-llvm")

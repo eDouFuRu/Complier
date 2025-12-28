@@ -1,0 +1,9 @@
+int inc(int a) { return a + 1; }
+int add(int a, int b) { return inc(a) + b; }
+int main() {
+    int x = getint();
+    int y = getint();
+    putint(add(x, y));
+    putch(10);
+    return 0;
+}

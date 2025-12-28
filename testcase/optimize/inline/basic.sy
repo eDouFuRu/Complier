@@ -1,0 +1,12 @@
+int add(int a, int b) {
+    return a + b;
+}
+
+int main() {
+    int x = getint();
+    int y = getint();
+    int z = add(x, y);
+    putint(z);
+    putch(10);
+    return 0;
+}
