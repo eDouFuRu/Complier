@@ -5,7 +5,10 @@ import shutil
 
 
 def pick_clang():
-    """Pick an available clang executable."""
+    """Pick an available clang executable.
+
+    The original script hard-codes clang-15, but many environments only have `clang`.
+    """
     for cand in ("clang-15", "clang"):
         p = shutil.which(cand)
         if p:
@@ -15,22 +18,10 @@ def pick_clang():
 
 CLANG = pick_clang()
 if CLANG is None:
-    raise SystemExit("clang not found in PATH")
+    raise SystemExit("clang not found in PATH (tried clang-15 and clang). Please install clang or adjust optimize_test.py")
 
 def execute(command):
-    # 修复：添加 errors='replace' 处理编码问题
-    try:
-        result = subprocess.run(command, capture_output=True, text=True, errors='replace')
-        return result
-    except Exception as e:
-        print(f"\033[91mError executing command: {command}\033[0m")
-        print(f"Exception: {e}")
-        # 返回一个模拟的失败结果
-        class FakeResult:
-            returncode = 1
-            stdout = ""
-            stderr = str(e)
-        return FakeResult()
+    return subprocess.run(command, capture_output=True, text=True)
 
 def execute_with_stdin_out(command):
     return os.system(command)%255
@@ -42,19 +33,21 @@ def check_file(file1,file2):
         print("\033[91mUnknown Error on \033[0m"+file1+", \033[91mPlease check your output file\033[0m")
         return 1
     else:
+        # print(result)
         return result.returncode
 
 def add_returncode(file,ret):
     need_newline = False
-    try:
-        with open(file, "r", errors='replace') as f:
+    with open(file, "r") as f:
+        try:
             content = f.read()
+        except Exception as e:
+            print("\033[91mUnknown Error on \033[0m"+file+", \033[91mPlease check your output file\033[0m")
+            return False
+        else:
             if len(content) > 0:
                 if not content.endswith("\n"):
                     need_newline = True
-    except Exception as e:
-        print("\033[91mUnknown Error on \033[0m"+file+", \033[91mPlease check your output file\033[0m")
-        return False
 
     with open(file, "a+") as f:
         if need_newline:
@@ -63,12 +56,12 @@ def add_returncode(file,ret):
         f.write("\n")
     return False
 
+# 测试用例的返回值的不要为124或139，否则会导致测试程序误判
+
 def execute_ir(input,output,opt,stdin,stdout,testout):
     result = execute(["timeout","10","./bin/compiler","-llvm","-o",output,opt,input])
     if(result.returncode != 0):
         print("\033[93mCompile Error on \033[0m"+input)
-        if result.stderr:
-            print(f"  stderr: {result.stderr[:200]}")  # 只打印前200字符
         return 0
     
     result = execute([CLANG,output,"-c","-o","tmp.o","-w"])
@@ -108,19 +101,8 @@ input_folders = ["basic_mem2reg","mem2reg","eliUnreachablebb","inline","adce"]
 output_folder = "test_output"
 opt_arg = "-O1"
 
-# 确保输出目录存在
-if not os.path.exists(output_folder):
-    os.makedirs(output_folder)
-
 for input_name in input_folders: 
-    input_folder = "testcase/optimize/" + input_name
-    
-    if not os.path.exists(input_folder):
-        print(f"\033[93mWarning: {input_folder} does not exist, skipping...\033[0m")
-        continue
-    
-    print(f"\n\033[96m========== Testing {input_name} ==========\033[0m")
-       
+    input_folder = "testcase/optimize/" + input_name   
     for file in os.listdir(input_folder):
         if(file.endswith(".sy")):
             name = file.split(".")[0]
@@ -140,7 +122,7 @@ for input_name in input_folders:
             if(input_name=="basic_mem2reg"):
                 result_ll = name + ".ll"
                 is_alloca=0
-                with open(output_folder+"/"+result_ll, errors='replace') as res:
+                with open(output_folder+"/"+result_ll) as res:
                     try:
                         resfile = res.readlines()
                     except Exception as e:
@@ -168,5 +150,5 @@ for input_name in input_folders:
                         else:
                             print("\033[92mOptimize Test Passed on \033[0m"+file)
     
-os.system("rm -f tmp.out")
-os.system("rm -f a.out")
+os.system("rm tmp.out")
+os.system("rm a.out")
