@@ -13,6 +13,7 @@
 #include <middleend/pass/inline.h>
 #include <middleend/pass/adce.h>
 #include <middleend/pass/scalar_cse.h>
+#include <middleend/pass/sccp.h>
 
 #include <backend/mir/m_module.h>
 #include <backend/target/registry.h>
@@ -344,6 +345,9 @@ int main(int argc, char** argv)
 
             ME::ScalarCSEPass scalarCSE;
             scalarCSE.runOnModule(m);
+
+            ME::SCCPPass sccp;
+            sccp.runOnModule(m);
 
             ME::ADCEPass adce;
             adce.runOnModule(m);

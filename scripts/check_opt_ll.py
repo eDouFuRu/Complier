@@ -246,6 +246,18 @@ def check_group(group: str, paths: list[str]):
                 f"{len(dups)} duplicate exprs (first: @{dups[0][0]} Block{dups[0][1]} {dups[0][2]})")
             results.append((base, ok, msg))
 
+        elif group == "sccp":
+            # SCCP should propagate constants to control flow.
+            # A stable, low-false-positive signal is seeing constant conditions in branches:
+            #   br i1 1, label %T, label %F
+            #   br i1 0, label %T, label %F
+            # We intentionally do NOT require terminators to be rewritten to br_uncond, since
+            # the current pipeline may only rewrite operands.
+            const_br = len(re.findall(r"\bbr\s+i1\s+(0|1)\b", text))
+            ok = const_br > 0
+            msg = "ok" if ok else "no constant conditional branch (expected 'br i1 0/1')"
+            results.append((base, ok, msg))
+
         else:
             # For other groups, just basic sanity: llvm-as-like undefined value is hard to detect
             # without llvm-as. We still report size and presence of obvious syntax tokens.
