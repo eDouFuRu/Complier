@@ -14,6 +14,7 @@
 #include <middleend/pass/adce.h>
 #include <middleend/pass/scalar_cse.h>
 #include <middleend/pass/sccp.h>
+#include <middleend/pass/scalar_licm.h>
 
 #include <backend/mir/m_module.h>
 #include <backend/target/registry.h>
@@ -348,6 +349,9 @@ int main(int argc, char** argv)
 
             ME::SCCPPass sccp;
             sccp.runOnModule(m);
+
+            ME::ScalarLICMPass scalarLICM;
+            scalarLICM.runOnModule(m);
 
             ME::ADCEPass adce;
             adce.runOnModule(m);

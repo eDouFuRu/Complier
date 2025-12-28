@@ -42,6 +42,96 @@ PURE_DEF_OP_PREFIXES = (
 COMMUTATIVE_OPS = {"add", "mul", "fadd", "fmul", "and", "xor"}
 
 
+def parse_main_blocks(text: str) -> dict[int, str]:
+    """Return {block_id: block_text} for @main only."""
+    lines = text.splitlines()
+    in_main = False
+    blocks: dict[int, list[str]] = {}
+    cur_bid: int | None = None
+
+    for line in lines:
+        fm = FUNC_RE.match(line)
+        if fm:
+            in_main = (fm.group(1) == "main")
+            cur_bid = None
+            continue
+        if in_main and line.strip() == "}":
+            break
+        if not in_main:
+            continue
+
+        bm = BLOCK_RE.match(line)
+        if bm:
+            cur_bid = int(bm.group(1))
+            blocks[cur_bid] = [line]
+            continue
+        if cur_bid is not None:
+            blocks[cur_bid].append(line)
+
+    return {k: "\n".join(v) for k, v in blocks.items()}
+
+
+def build_succ_from_blocks(blocks: dict[int, str]) -> dict[int, list[int]]:
+    succ: dict[int, list[int]] = {bid: [] for bid in blocks}
+    for bid, btxt in blocks.items():
+        # Find the last branch in this block.
+        last_br = None
+        for line in btxt.splitlines()[::-1]:
+            if " br " in f" {line} " or line.strip().startswith("br "):
+                last_br = line.strip()
+                break
+        if not last_br:
+            continue
+        m = re.search(r"\bbr\s+label\s+%Block(\d+)", last_br)
+        if m:
+            succ[bid].append(int(m.group(1)))
+            continue
+        m = re.search(r"\bbr\s+i1\s+[^,]+,\s*label\s+%Block(\d+),\s*label\s+%Block(\d+)", last_br)
+        if m:
+            succ[bid].append(int(m.group(1)))
+            succ[bid].append(int(m.group(2)))
+            continue
+    return succ
+
+
+def build_inv_from_succ(succ: dict[int, list[int]]) -> dict[int, list[int]]:
+    inv: dict[int, list[int]] = {bid: [] for bid in succ}
+    for u, vs in succ.items():
+        for v in vs:
+            if v in inv:
+                inv[v].append(u)
+    return inv
+
+
+def detect_backedge(succ: dict[int, list[int]]) -> tuple[int, int] | None:
+    """Heuristic: any edge u->v with v <= u is treated as a backedge."""
+    best = None
+    for u, vs in succ.items():
+        for v in vs:
+            if v <= u:
+                cand = (v, u)  # (header, latch)
+                if best is None or cand[0] < best[0] or (cand[0] == best[0] and cand[1] > best[1]):
+                    best = cand
+    return best
+
+
+def natural_loop_blocks(header: int, latch: int, inv: dict[int, list[int]]) -> set[int]:
+    loop = {header, latch}
+    work = [latch]
+    while work:
+        x = work.pop()
+        for p in inv.get(x, []):
+            if p not in loop:
+                loop.add(p)
+                if p != header:
+                    work.append(p)
+    return loop
+
+
+def count_divmod(text: str) -> int:
+    return len(re.findall(r"\b(sdiv|srem)\b", text))
+
+
 def read_text(path: str) -> str:
     with open(path, "r", encoding="utf-8", errors="ignore") as f:
         return f.read()
@@ -256,6 +346,41 @@ def check_group(group: str, paths: list[str]):
             const_br = len(re.findall(r"\bbr\s+i1\s+(0|1)\b", text))
             ok = const_br > 0
             msg = "ok" if ok else "no constant conditional branch (expected 'br i1 0/1')"
+            results.append((base, ok, msg))
+
+        elif group == "scalar_licm":
+            # Scalar LICM should hoist loop-invariant div/mod-heavy expressions out of the loop.
+            # Heuristic check:
+            # - Parse blocks in @main
+            # - Detect a backedge (u -> v where v <= u)
+            # - Build an approximate natural loop by backwards traversal from latch to header
+            # - Expect div/mod count before loop header to be significantly larger than inside the loop
+            blocks = parse_main_blocks(text)
+            if not blocks:
+                results.append((base, False, "no @main blocks found"))
+                continue
+
+            succ = build_succ_from_blocks(blocks)
+            be = detect_backedge(succ)
+            if not be:
+                results.append((base, False, "no backedge found (cannot locate loop)"))
+                continue
+            header, latch = be
+            inv = build_inv_from_succ(succ)
+            loop = natural_loop_blocks(header, latch, inv)
+
+            before_blocks = [bid for bid in blocks.keys() if bid < header]
+            before_txt = "\n".join(blocks[bid] for bid in sorted(before_blocks))
+            loop_txt = "\n".join(blocks[bid] for bid in sorted(loop) if bid in blocks)
+
+            before_cnt = count_divmod(before_txt)
+            loop_cnt = count_divmod(loop_txt)
+
+            # For provided licm1, the hoisted expression contains many srem/sdiv; loop keeps only a few.
+            ok = (before_cnt >= 5) and (before_cnt > loop_cnt) and (loop_cnt <= 6)
+            msg = (
+                "ok" if ok else f"div/mod not hoisted enough: before={before_cnt} loop={loop_cnt} (header=Block{header})"
+            )
             results.append((base, ok, msg))
 
         else:
