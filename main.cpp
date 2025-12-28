@@ -12,6 +12,7 @@
 #include <middleend/pass/mem2reg.h>
 #include <middleend/pass/inline.h>
 #include <middleend/pass/adce.h>
+#include <middleend/pass/scalar_cse.h>
 
 #include <backend/mir/m_module.h>
 #include <backend/target/registry.h>
@@ -340,6 +341,9 @@ int main(int argc, char** argv)
 
             ME::InlinePass inlinePass;
             inlinePass.runOnModule(m);
+
+            ME::ScalarCSEPass scalarCSE;
+            scalarCSE.runOnModule(m);
 
             ME::ADCEPass adce;
             adce.runOnModule(m);

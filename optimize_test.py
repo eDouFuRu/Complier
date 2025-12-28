@@ -97,32 +97,41 @@ def execute_ir(input,output,opt,stdin,stdout,testout):
         print("\033[91mWrong Answer on \033[0m"+input)
         return 0
 
-input_folders = ["basic_mem2reg","mem2reg","eliUnreachablebb","inline","adce"]
+input_folders = ["basic_mem2reg","mem2reg","eliUnreachablebb","inline","adce","scalar_cse"]
 output_folder = "test_output"
 opt_arg = "-O1"
 
 for input_name in input_folders: 
     input_folder = "testcase/optimize/" + input_name   
+    group_out_dir = os.path.join(output_folder, input_name)
+    os.makedirs(group_out_dir, exist_ok=True)
     for file in os.listdir(input_folder):
         if(file.endswith(".sy")):
             name = file.split(".")[0]
             input = name+".in"
             output = name+".out"
+            out_ll = os.path.join(group_out_dir, name + ".ll")
+            if os.path.exists(out_ll):
+                os.remove(out_ll)
             if(os.path.exists(input_folder + '/' + name + ".in")):
-                execute_ir(input_folder+'/'+file, output_folder+'/'+name+".ll", opt_arg, input_folder+'/'+input, input_folder+'/'+output, "tmp.out")
+                ok = execute_ir(input_folder+'/'+file, out_ll, opt_arg, input_folder+'/'+input, input_folder+'/'+output, "tmp.out")
             else:
-                execute_ir(input_folder+'/'+file, output_folder+'/'+name+".ll", opt_arg, "none", input_folder+'/'+output, "tmp.out")
+                ok = execute_ir(input_folder+'/'+file, out_ll, opt_arg, "none", input_folder+'/'+output, "tmp.out")
+
+            # If compilation/execution failed, don't run structure checks on stale outputs.
+            if ok == 0:
+                continue
             if(input_name=="eliUnreachablebb"):
-                result_ll = name + ".ll"
-                stats = os.stat(output_folder+"/"+result_ll)
+                result_ll = os.path.join(group_out_dir, name + ".ll")
+                stats = os.stat(result_ll)
                 if(stats.st_size > 8000):
                     print("\033[91mOptimize Test Failed on\033[0m"+file)    
                 else:
                     print("\033[92mOptimize Test Passed on \033[0m"+file)   
             if(input_name=="basic_mem2reg"):
-                result_ll = name + ".ll"
+                result_ll = os.path.join(group_out_dir, name + ".ll")
                 is_alloca=0
-                with open(output_folder+"/"+result_ll) as res:
+                with open(result_ll) as res:
                     try:
                         resfile = res.readlines()
                     except Exception as e:
@@ -138,8 +147,8 @@ for input_name in input_folders:
 
             if(input_name=="inline"):
                 # Inline test: ensure call to the tiny helper is eliminated.
-                result_ll = name + ".ll"
-                with open(output_folder+"/"+result_ll) as res:
+                result_ll = os.path.join(group_out_dir, name + ".ll")
+                with open(result_ll) as res:
                     try:
                         resfile = res.read()
                     except Exception as e:
