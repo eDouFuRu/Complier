@@ -388,7 +388,14 @@ namespace ME
             }
             return nullptr;
         }
-        // 基本限制：只内联单基本块、小函数 - 
+        // 基本限制：只内联单基本块、小函数
+        /*
+        必须有 funcDef
+        不内联“终结型函数”（funcDef->isTerminator() 为 true）
+        只内联 callee.blocks.size() == 1 的函数（保守策略）
+        只接受常见返回类型（VOID/I32/F32）
+        指令数阈值：countNonDebugInsts(callee) <= kInlineInstThreshold（默认 120）
+        */
         static bool isInlinable(const Function& callee)
         {
             if (!callee.funcDef) return false;
@@ -540,7 +547,7 @@ namespace ME
                         std::unordered_map<size_t, Operand*> argMap;
                         if (callee->funcDef)
                         {
-                            auto& argRegs = callee->funcDef->argRegs;
+                            auto& argRegs = callee->funcDef->argRegs;// 形参寄存器列表
                             if (argRegs.size() == callArgs.size())
                             {
                                 for (size_t i = 0; i < argRegs.size(); ++i)
@@ -561,7 +568,7 @@ namespace ME
                         std::unordered_map<size_t, size_t> regMap;
                         for (auto* inst : onlyBlock->insts)
                         {
-                            Operand* def = getDefRegOperand(inst);
+                            Operand* def = ME::getDefRegOperand(inst);
                             if (def && isReg(def))
                             {
                                 size_t oldR = def->getRegNum();

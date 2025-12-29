@@ -201,7 +201,8 @@ namespace ME
             if (it == repl.end()) return op;
 
             Operand* cur = it->second;
-            // Follow chains %a -> %b -> ...
+            // 处理“替换链”：可能出现 %a -> %b -> %c ...
+            // 为了保证后续重写的结果尽可能稳定且高效，这里会沿着链一直追到最终代表值。
             std::unordered_set<size_t> seen;
             seen.insert(r);
             while (isReg(cur))
@@ -213,7 +214,7 @@ namespace ME
                 if (it2 == repl.end()) break;
                 cur = it2->second;
             }
-            // Path-compress the start reg.
+            // 路径压缩：将起点寄存器直接指向最终代表值，避免后续反复追链。
             repl[r] = cur;
             return cur;
         }
@@ -327,8 +328,11 @@ namespace ME
 
     void ScalarCSEPass::runOnFunction(Function& function)
     {
-        // Conservative local CSE: only within each basic block.
-        // Safe because SSA guarantees a definition dominates all its uses.
+        // 保守的局部（Local）公共子表达式消除：只在“单个基本块内部”做 CSE。
+        // 这样做的好处是实现简单且更稳：
+        // - 不需要处理跨基本块的支配关系、phi 合流等复杂情况
+        // - 在 SSA 语境下，基本块内从前往后扫描可保证“先出现的等价值”在同块内后续位置可用
+        // 注意：此实现刻意不做跨块（Global）CSE。
         std::unordered_map<size_t, Operand*> repl;
 
         for (auto& [bid, b] : function.blocks)
@@ -341,7 +345,10 @@ namespace ME
             {
                 Instruction* inst = *it;
 
-                // Keep operands canonical as we go.
+                // 先对当前指令做一次操作数重写（如果之前已经建立了替换关系）。
+                // 目的：
+                // - 保证后续 buildKey() 看到的是“规范化后的 operand”（避免因为中间寄存器别名导致 key 不一致）
+                // - 同时也能让替换尽早生效，减少替换链的长度
                 rewriteOperandsInInst(inst, repl);
 
                 if (!isScalarPureCandidate(inst))
@@ -350,7 +357,7 @@ namespace ME
                     continue;
                 }
 
-                Operand* def = getDefRegOperand(inst);
+                Operand* def = ME::getDefRegOperand(inst);
                 if (!def || !isReg(def))
                 {
                     ++it;
@@ -366,7 +373,9 @@ namespace ME
                     continue;
                 }
 
-                // Replace uses of this redundant result with the existing dominating value.
+                // 找到重复表达式：说明 inst 计算出来的 def 是冗余的。
+                // 用同块内更早出现的 existing 替换该 def 的后续使用。
+                // 这里先记录替换关系，稍后会对整个函数再线性扫一遍完成最终替换。
                 Operand* existing = found->second;
                 repl[def->getRegNum()] = existing;
 
@@ -375,7 +384,10 @@ namespace ME
             }
         }
 
-        // Apply all substitutions once (linear scan).
+        // 统一应用替换（再做一次全函数线性扫描）。
+        // 为什么不在发现冗余时立刻全函数替换？
+        // - 会导致时间复杂度退化（每删一条都扫全函数）
+        // - 使用 repl 收集替换关系后统一处理更简单更高效
         if (!repl.empty())
         {
             for (auto& [bid, b] : function.blocks)
