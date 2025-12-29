@@ -21,7 +21,7 @@ namespace ME
         constexpr size_t kInlineMaxCallSites  = 2000;
 
         static bool isReg(const Operand* op) { return op && op->getType() == OperandType::REG; }
-
+        // 控制流图后继提取（用于“可达范围替换”与“旧后继 φ 修正”）
         static std::vector<size_t> getSuccLabelsFromTerminator(Instruction* term)
         {
             std::vector<size_t> succs;
@@ -62,7 +62,7 @@ namespace ME
             }
             return cnt;
         }
-
+        // 在模块内查找被调函数
         static Function* lookupCallee(Module& m, const std::string& name)
         {
             for (auto* f : m.functions)
@@ -352,7 +352,7 @@ namespace ME
                     if (i->rt != DataType::VOID && i->res)
                     {
                         Operand* v = remapOperandWithArgs(i->res, regMap, argMap);
-                        retIncoming.push_back({/*filled by caller*/ 0, v});
+                        retIncoming.push_back({/*由调用方回填*/ 0, v});
                     }
                     return new BrUncondInst(getLabelOperand(contLabel));
                 }
@@ -406,20 +406,20 @@ namespace ME
             }
             return nullptr;
         }
-
+        // 基本限制：只内联单基本块、小函数 - 
         static bool isInlinable(const Function& callee)
         {
             if (!callee.funcDef) return false;
             if (callee.funcDef->isTerminator()) return false;
-            // Be conservative: only inline single-block functions in this project.
-            // This matches typical "small helper" inline cases and avoids CFG-clone corner cases.
+            // 保守策略：本项目只内联单基本块函数。
+            // 这覆盖常见“小工具函数”场景，同时避免控制流图克隆带来的边角问题。
             if (callee.blocks.size() != 1) return false;
             if (callee.funcDef->retType == DataType::VOID || callee.funcDef->retType == DataType::I32
                 || callee.funcDef->retType == DataType::F32)
             {
-                // ok
+                // 允许的返回类型
             }
-            // avoid huge function
+            // 避免内联过大的函数
             if (countNonDebugInsts(callee) > kInlineInstThreshold) return false;
             return true;
         }
@@ -428,15 +428,33 @@ namespace ME
             return caller.funcDef && callee.funcDef && caller.funcDef->funcName == callee.funcDef->funcName;
         }
 
-    }  // namespace
+        static bool calleeHasReturnValue(const Function& callee, DataType retType)
+        {
+            for (auto& [bid, b] : callee.blocks)
+            {
+                (void)bid;
+                if (!b) continue;
+                for (auto* inst : b->insts)
+                {
+                    if (!inst) continue;
+                    if (inst->opcode != Operator::RET) continue;
+                    auto* r = static_cast<RetInst*>(inst);
+                    if (retType == DataType::VOID) return true;
+                    if (r->res) return true;
+                }
+            }
+            return false;
+        }
+
+    }  // 匿名命名空间
 
     void InlinePass::runOnModule(Module& module)
     {
-        // Inline needs module-level view.
+        // 内联需要模块级视图（需要在模块中查找被调函数）。
         size_t inlinedSites = 0;
         bool   changed      = true;
 
-        // Iterate until fixed point (with a hard cap).
+        // 迭代到不再发生变化（设置硬上限，避免代码膨胀与编译时间过长）。
         for (int iter = 0; iter < 3 && changed; ++iter)
         {
             changed = false;
@@ -458,7 +476,7 @@ namespace ME
 
     bool InlinePass::inlineInFunction(Module& module, Function& caller)
     {
-        // Collect callsites first (avoid iterator invalidation).
+        // 先收集调用点（避免边遍历边修改导致迭代器失效）。
         struct CallSite
         {
             size_t   blockId;
@@ -485,7 +503,7 @@ namespace ME
 
         bool changed = false;
 
-        // Process callsites in order; note this can change CFG.
+        // 按顺序处理调用点；注意该过程会改变控制流图。
         for (auto& cs : callsites)
         {
             auto* callBlock = caller.getBlock(cs.blockId);
@@ -495,7 +513,7 @@ namespace ME
             if (itCall == callBlock->insts.end()) continue;
 
             auto* callInst = cs.call;
-            // Copy callsite info before we possibly delete the instruction (avoid UAF).
+            // 可能会删除调用指令：先拷贝必要信息，避免释放后使用。
             const std::string       calleeName = callInst->funcName;
             const CallInst::argList callArgs   = callInst->args;
             Operand*                callResOp  = callInst->res;
@@ -508,7 +526,18 @@ namespace ME
             if (!callee) continue;
             if (!isInlinable(*callee)) continue;
 
-            // Fast path: inline a single-block callee with a plain `ret` by splicing instructions.
+            // 形参与实参数量必须一致，否则参数映射不可靠。
+            if (callee->funcDef)
+            {
+                const auto& argRegs = callee->funcDef->argRegs;
+                if (argRegs.size() != callArgs.size()) continue;
+            }
+
+            // 若调用需要返回值，则只内联“能返回该值”的被调函数。
+            // 否则当被调函数永不返回（例如自环）时，可能残留对旧调用结果的引用。
+            if (callResOp && !calleeHasReturnValue(*callee, callRetType)) continue;
+
+            // 快速路径：单基本块且末尾是普通返回，直接把指令拼接到调用点之前。
             if (callee->blocks.size() == 1)
             {
                 auto* onlyBlock = callee->blocks.begin()->second;
@@ -525,7 +554,7 @@ namespace ME
                     }
                     if (term && term->opcode == Operator::RET)
                     {
-                        // Prepare arg mapping.
+                        // 构造参数映射（被调函数形参寄存器 -> 调用者实参操作数）。
                         std::unordered_map<size_t, Operand*> argMap;
                         if (callee->funcDef)
                         {
@@ -541,12 +570,12 @@ namespace ME
                             }
                             else
                             {
-                                // signature mismatch: skip inlining.
+                                // 签名不匹配：跳过内联。
                                 continue;
                             }
                         }
 
-                        // Build reg remap for callee local defs.
+                        // 为被调函数的局部定义构造寄存器重映射（避免与调用者冲突）。
                         std::unordered_map<size_t, size_t> regMap;
                         for (auto* inst : onlyBlock->insts)
                         {
@@ -559,31 +588,31 @@ namespace ME
                             }
                         }
 
-                        // Splice cloned instructions before the call.
+                        // 将克隆的指令插入到调用点之前。
                         for (auto* inst : onlyBlock->insts)
                         {
                             if (inst->opcode == Operator::RET) break;
-                            std::unordered_map<size_t, size_t> labelMap;  // unused for this fast path
+                            std::unordered_map<size_t, size_t> labelMap;  // 快速路径不需要标签映射
                             std::vector<std::pair<size_t, Operand*>> dummyRet;
                             Instruction* cloned = cloneInst(
-                                caller, inst, regMap, argMap, labelMap, dummyRet, /*contLabel*/ 0);
+                                caller, inst, regMap, argMap, labelMap, dummyRet, /*续接块标签*/ 0);
                             if (!cloned) continue;
                             itCall = callBlock->insts.insert(itCall, cloned);
                             ++itCall;
                         }
 
-                        // Compute returned value.
+                        // 计算返回值（用于替换调用结果）。
                         Operand* retVal = nullptr;
                         auto*    retInst = static_cast<RetInst*>(term);
                         if (retInst->res) retVal = remapOperandWithArgs(retInst->res, regMap, argMap);
 
-                        // Remove the original call.
+                        // 删除原始调用指令。
                         auto itErase = std::find(callBlock->insts.begin(), callBlock->insts.end(), cs.call);
                         if (itErase == callBlock->insts.end()) continue;
                         delete *itErase;
                         itErase = callBlock->insts.erase(itErase);
 
-                        // Replace call result uses.
+                        // 替换调用结果寄存器在可达范围内的使用。
                         if (callResOp && retVal)
                         {
                             std::unordered_map<size_t, Operand*> repl;
@@ -598,12 +627,12 @@ namespace ME
                 }
             }
 
-            // Split block at call: move instructions after call into continuation.
+            // 通用路径：以调用指令为界拆分基本块，把调用之后的指令移动到续接块。
             Block* contBlock = caller.createBlock();
             std::vector<size_t> oldSuccs;
             {
-                // Determine successors from the terminator that will be moved.
-                // The terminator is expected to be after the call in this block.
+                // 从将被移动到续接块的终结指令里提取旧后继。
+                // 假设终结指令位于调用之后。
                 auto itNext = std::next(itCall);
                 for (auto it = itNext; it != callBlock->insts.end(); ++it)
                 {
@@ -614,7 +643,7 @@ namespace ME
                     }
                 }
 
-                // Move [after call, end) to cont
+                // 将区间 [调用之后, 末尾) 移动到续接块
                 auto itMove = std::next(itCall);
                 while (itMove != callBlock->insts.end())
                 {
@@ -623,14 +652,14 @@ namespace ME
                 }
             }
 
-            // Fix phi incoming for old successors: predecessor changed from callBlock to contBlock.
+            // 修正旧后继块中的 φ：前驱从原块变为续接块。
             rewritePhiPredLabelInSuccessors(caller, oldSuccs, callBlock->blockId, contBlock->blockId);
 
-            // Erase call itself from callBlock.
+            // 删除原块中的调用指令本身。
             delete *itCall;
             callBlock->insts.erase(itCall);
 
-            // Prepare label remap for callee blocks.
+            // 为被调函数的每个基本块创建新的标签（用于克隆控制流图）。
             std::unordered_map<size_t, size_t> labelMap;
             for (auto& [cid, cb] : callee->blocks)
             {
@@ -640,31 +669,30 @@ namespace ME
                 labelMap[cid] = nb->blockId;
             }
 
-            // Callee entry label.
+            // 被调函数的入口块标签。
             size_t calleeEntry = 0;
             if (!callee->blocks.empty()) calleeEntry = callee->blocks.begin()->first;
             size_t newEntryLabel = labelMap.at(calleeEntry);
 
-            // Branch from callBlock into callee entry.
+            // 原块末尾跳转到克隆后的被调入口。
             callBlock->insertBack(new BrUncondInst(getLabelOperand(newEntryLabel)));
 
-            // Prepare arg mapping: callee argument registers -> caller operands.
+            // 构造参数映射：被调形参寄存器 -> 调用者实参操作数。
             std::unordered_map<size_t, Operand*> argMap;
             if (callee->funcDef)
             {
                 auto& argRegs = callee->funcDef->argRegs;
-                if (argRegs.size() == callArgs.size())
+                // 上面已过滤不匹配情况；这里保留一次防御式检查。
+                if (argRegs.size() != callArgs.size()) continue;
+                for (size_t i = 0; i < argRegs.size(); ++i)
                 {
-                    for (size_t i = 0; i < argRegs.size(); ++i)
-                    {
-                        Operand* formal = argRegs[i].second;
-                        Operand* actual = callArgs[i].second;
-                        if (isReg(formal)) argMap[formal->getRegNum()] = actual;
-                    }
+                    Operand* formal = argRegs[i].second;
+                    Operand* actual = callArgs[i].second;
+                    if (isReg(formal)) argMap[formal->getRegNum()] = actual;
                 }
             }
 
-            // Prepare register remap for callee local defs.
+            // 为被调函数的局部定义准备寄存器重映射。
             std::unordered_map<size_t, size_t> regMap;
             for (auto& [cid, cb] : callee->blocks)
             {
@@ -713,8 +741,8 @@ namespace ME
                 }
             }
 
-            // Clone blocks and instructions.
-            // We also collect return incoming (predLabel,value) from each cloned return.
+            // 克隆被调函数的基本块与指令。
+            // 同时收集每个克隆返回的（前驱标签，返回值）以便后续合并。
             std::vector<std::pair<size_t, Operand*>> returnIncoming;
 
             for (auto& [cid, cb] : callee->blocks)
@@ -727,7 +755,7 @@ namespace ME
                 {
                     if (inst->opcode == Operator::ALLOCA || inst->opcode == Operator::STORE || inst->opcode == Operator::LOAD)
                     {
-                        // These should already be eliminated by mem2reg in the callee; keep them if still present.
+                        // 理论上被调函数里的这些应已被内存提升消除；若仍存在则原样保留。
                     }
 
                     std::vector<std::pair<size_t, Operand*>> tmpRet;
@@ -736,7 +764,7 @@ namespace ME
 
                     if (inst->opcode == Operator::RET)
                     {
-                        // Fill pred label for return incoming: the cloned ret lives in this cloned block.
+                        // 回填返回合并列表的前驱标签：返回所在前驱就是该克隆块。
                         for (auto& [dummy, v] : tmpRet)
                         {
                             (void)dummy;
@@ -748,7 +776,7 @@ namespace ME
                 }
             }
 
-            // If call has a result, merge return values and replace uses.
+            // 若调用需要返回值：合并各个返回值，并替换调用结果的使用。
             if (callResOp && !returnIncoming.empty())
             {
                 Operand* mergedVal = nullptr;
@@ -775,7 +803,7 @@ namespace ME
                 replaceRegUsesInBlockReachable(caller, contBlock->blockId, repl);
             }
 
-            // Invalidate analyses due to CFG changes.
+            // 控制流图发生变化：使分析结果失效。
             Analysis::AM.invalidate(caller);
             changed = true;
         }
@@ -783,4 +811,4 @@ namespace ME
         return changed;
     }
 
-}  // namespace ME
+}  // 命名空间
