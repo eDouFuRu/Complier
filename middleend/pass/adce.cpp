@@ -5,6 +5,7 @@
 #include <middleend/module/ir_operand.h>
 #include <middleend/pass/analysis/analysis_manager.h>
 #include <middleend/pass/analysis/cfg.h>
+#include <middleend/pass/analysis/postdominfo.h>
 #include <middleend/pass/remove_unreachable.h>
 #include <middleend/visitor/utils/getter_visitor.h>
 
@@ -213,14 +214,19 @@ namespace ME
         auto* cfg = Analysis::AM.get<Analysis::CFG>(function);
         if (!cfg) return;
 
-        // Build def map.
+        auto* postDom = Analysis::AM.get<Analysis::PostDomInfo>(function);
+
+        // Build def map (+ inst -> block mapping for liveness propagation).
         std::unordered_map<size_t, Instruction*> defInst;
+        std::unordered_map<Instruction*, size_t> inst2block;
         defInst.reserve(function.getMaxReg() + 1);
+        inst2block.reserve(function.getMaxReg() + 1);
         for (auto& [bid, b] : cfg->id2block)
         {
             (void)bid;
             for (auto* inst : b->insts)
             {
+                inst2block[inst] = bid;
                 Operand* def = ME::getDefRegOperand(inst);
                 if (def && isReg(def)) defInst[def->getRegNum()] = inst;
             }
@@ -228,7 +234,28 @@ namespace ME
 
         // Mark live instructions.
         std::unordered_set<Instruction*> liveInst;
+        std::unordered_set<size_t>       liveBlocks;
         std::deque<Instruction*>         work;
+        std::deque<size_t>               blockWork;
+
+        // Build control-dependence reverse edges using post-dominance frontier:
+        // controllersOf[b] = all blocks c such that b is control-dependent on c.
+        std::vector<std::vector<size_t>> controllersOf;
+        if (postDom)
+        {
+            const auto& pdf = postDom->getPostDomFrontier();
+            controllersOf.resize(pdf.size());
+            for (size_t c = 0; c < pdf.size(); ++c)
+            {
+                for (int b : pdf[c])
+                {
+                    if (b < 0) continue;
+                    size_t bb = (size_t)b;
+                    if (bb >= controllersOf.size()) continue;
+                    controllersOf[bb].push_back(c);
+                }
+            }
+        }
 
         for (auto& [bid, b] : cfg->id2block)
         {
@@ -236,33 +263,58 @@ namespace ME
             for (auto* inst : b->insts)
             {
                 if (!isEssential(inst)) continue;
-                if (liveInst.insert(inst).second) work.push_back(inst);
+                if (liveInst.insert(inst).second)
+                {
+                    work.push_back(inst);
+                    if (liveBlocks.insert(bid).second) blockWork.push_back(bid);
+                }
             }
         }
 
-        while (!work.empty())
+        // Combined fixpoint:
+        // - data dependence: used-reg -> def inst
+        // - control dependence: live block -> controlling conditional branches (via postdom frontier)
+        while (!work.empty() || !blockWork.empty())
         {
-            Instruction* cur = work.front();
-            work.pop_front();
-
-            ME::forEachUsedReg(cur, [&](size_t r) {
-                auto it = defInst.find(r);
-                if (it == defInst.end()) return;
-                Instruction* d = it->second;
-                if (liveInst.insert(d).second) work.push_back(d);
-            });
-        }
-
-        // Identify blocks that contain any live instruction.
-        std::unordered_set<size_t> blocksWithLive;
-        for (auto& [bid, b] : cfg->id2block)
-        {
-            for (auto* inst : b->insts)
+            while (!work.empty())
             {
-                if (liveInst.find(inst) != liveInst.end())
+                Instruction* cur = work.front();
+                work.pop_front();
+
+                ME::forEachUsedReg(cur, [&](size_t r) {
+                    auto it = defInst.find(r);
+                    if (it == defInst.end()) return;
+                    Instruction* d = it->second;
+                    if (liveInst.insert(d).second)
+                    {
+                        work.push_back(d);
+                        auto itB = inst2block.find(d);
+                        if (itB != inst2block.end())
+                        {
+                            size_t bid = itB->second;
+                            if (liveBlocks.insert(bid).second) blockWork.push_back(bid);
+                        }
+                    }
+                });
+            }
+
+            while (!blockWork.empty())
+            {
+                size_t b = blockWork.front();
+                blockWork.pop_front();
+
+                if (!postDom) continue;
+                if (b >= controllersOf.size()) continue;
+                for (size_t c : controllersOf[b])
                 {
-                    blocksWithLive.insert(bid);
-                    break;
+                    if (liveBlocks.insert(c).second) blockWork.push_back(c);
+
+                    auto* cb = function.getBlock(c);
+                    if (!cb) continue;
+                    Instruction* term = getTerminator(*cb);
+                    if (!term) continue;
+                    if (term->opcode != Operator::BR_COND) continue;
+                    if (liveInst.insert(term).second) work.push_back(term);
                 }
             }
         }
@@ -270,7 +322,7 @@ namespace ME
         // Compute needed blocks: blocks that can reach a live block (reverse traversal), plus entry.
         std::unordered_set<size_t> needed;
         std::deque<size_t>         q;
-        for (size_t bid : blocksWithLive)
+        for (size_t bid : liveBlocks)
         {
             needed.insert(bid);
             q.push_back(bid);
@@ -290,14 +342,25 @@ namespace ME
             }
         }
 
-        // Control-dependence roots: keep conditions for conditional branches that remain.
-        // Otherwise we may leave `br i1 %reg_x` with `%reg_x` undefined.
+        // Any conditional branch that still needs to distinguish two kept successors must keep its condition.
+        // Otherwise, we may end up with `br i1 %reg_x` where `%reg_x`'s definition got deleted.
         for (auto& [bid, b] : function.blocks)
         {
+            if (!b) continue;
             if (needed.find(bid) == needed.end()) continue;
             Instruction* term = getTerminator(*b);
             if (!term) continue;
             if (term->opcode != Operator::BR_COND) continue;
+
+            auto* br = static_cast<BrCondInst*>(term);
+            auto* t  = dynamic_cast<LabelOperand*>(br->trueTar);
+            auto* f  = dynamic_cast<LabelOperand*>(br->falseTar);
+            if (!t || !f) continue;
+
+            bool tNeeded = needed.find(t->lnum) != needed.end();
+            bool fNeeded = needed.find(f->lnum) != needed.end();
+            if (!(tNeeded && fNeeded)) continue;
+
             if (liveInst.insert(term).second) work.push_back(term);
         }
 
@@ -310,9 +373,21 @@ namespace ME
                 auto it = defInst.find(r);
                 if (it == defInst.end()) return;
                 Instruction* d = it->second;
-                if (liveInst.insert(d).second) work.push_back(d);
+                if (liveInst.insert(d).second)
+                {
+                    work.push_back(d);
+                    auto itB = inst2block.find(d);
+                    if (itB != inst2block.end())
+                    {
+                        size_t bb = itB->second;
+                        liveBlocks.insert(bb);
+                    }
+                }
             });
         }
+
+        // Note: branch conditions are kept via control-dependence propagation (PostDom frontier).
+        // If postDom is unavailable, the pass behaves as conservative data-dependence DCE.
 
         // Rewrite conditional branches that only serve dead successors.
         for (auto& [bid, b] : function.blocks)

@@ -53,11 +53,11 @@ void DomAnalyzer::solve(const vector<vector<int>>& graph, const vector<int>& ent
     }
     else
     {
+        // reverse graph (for post-dominators)
         working_graph.resize(node_count + 1);
         for (int u = 0; u < node_count; ++u)
             for (int v : graph[u]) working_graph[v].push_back(u);
 
-        working_graph.push_back(vector<int>());
         for (int exit : entry_points) working_graph[virtual_source].push_back(exit);
     }
 
@@ -67,7 +67,10 @@ void DomAnalyzer::solve(const vector<vector<int>>& graph, const vector<int>& ent
 void DomAnalyzer::build(
     const vector<vector<int>>& working_graph, int node_count, int virtual_source, const std::vector<int>& entry_points)
 {
-    (void)entry_points;
+    // entry_points are the real roots:
+    // - forward dominators: usually {0}
+    // - post-dominators: all exit blocks (RET blocks)
+    // After removing the virtual source, we set each root's idom to itself.
 
     // Build predecessor lists.
     vector<vector<int>> pred(node_count);
@@ -191,15 +194,18 @@ void DomAnalyzer::build(
     }
 
     // Remove virtual source from exported results.
-    // After removal, set real entry's idom to itself.
-    // (In this project, the real entry is block 0 for forward dominators.)
+    // After removal, set each real root's idom to itself.
     dom_tree.resize(virtual_source);
     dom_frontier.resize(virtual_source);
     imm_dom.resize(virtual_source);
-    if (virtual_source > 0)
+    for (int root : entry_points)
     {
-        if ((int)imm_dom.size() > 0) imm_dom[0] = 0;
+        if (root < 0) continue;
+        if (root >= (int)imm_dom.size()) continue;
+        imm_dom[root] = root;
     }
+    // Keep legacy behavior if caller didn't provide roots.
+    if (entry_points.empty() && (int)imm_dom.size() > 0) imm_dom[0] = 0;
 
     // Build dominance frontier (standard algorithm).
     // For each join node b, for each predecessor p, walk runner up to idom[b].
