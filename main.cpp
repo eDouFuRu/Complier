@@ -362,7 +362,7 @@ int main(int argc, char** argv)
 
         if (step == "-llvm")
         {
-            // 这一部分的打印有完整实现提供，如果你未对 IR 结构有改动，可以直接使用
+            // 这一部分的打印有完整实现提供，未对 IR 结构有改动，可以直接使用
             ME::IRPrinter printer;
             printer.visit(m, *outStream);
             ret = 0;

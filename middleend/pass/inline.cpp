@@ -5,6 +5,7 @@
 #include <middleend/module/ir_operand.h>
 #include <middleend/pass/analysis/analysis_manager.h>
 #include <middleend/pass/analysis/cfg.h>
+#include <middleend/visitor/utils/getter_visitor.h>
 
 #include <algorithm>
 #include <deque>
@@ -241,25 +242,6 @@ namespace ME
             auto it = regMap.find(r);
             if (it == regMap.end()) return op;
             return getRegOperand(it->second);
-        }
-
-        static Operand* getDefRegOperand(Instruction* inst)
-        {
-            if (auto* a = dynamic_cast<ArithmeticInst*>(inst)) return a->res;
-            switch (inst->opcode)
-            {
-                case Operator::LOAD: return static_cast<LoadInst*>(inst)->res;
-                case Operator::ALLOCA: return static_cast<AllocaInst*>(inst)->res;
-                case Operator::ICMP: return static_cast<IcmpInst*>(inst)->res;
-                case Operator::FCMP: return static_cast<FcmpInst*>(inst)->res;
-                case Operator::CALL: return static_cast<CallInst*>(inst)->res;
-                case Operator::GETELEMENTPTR: return static_cast<GEPInst*>(inst)->res;
-                case Operator::SITOFP: return static_cast<SI2FPInst*>(inst)->dest;
-                case Operator::FPTOSI: return static_cast<FP2SIInst*>(inst)->dest;
-                case Operator::ZEXT: return static_cast<ZextInst*>(inst)->dest;
-                case Operator::PHI: return static_cast<PhiInst*>(inst)->res;
-                default: return nullptr;
-            }
         }
 
         static Instruction* cloneInst(Function& caller, Instruction* inst, const std::unordered_map<size_t, size_t>& regMap,

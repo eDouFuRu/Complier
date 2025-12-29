@@ -13,7 +13,7 @@
 
 - Pass 接口定义： [middleend/pass/inline.h](../middleend/pass/inline.h#L1-L24)
 - Pass 主实现： [middleend/pass/inline.cpp](../middleend/pass/inline.cpp)
-- 优化流水线中的调用位置（-O1）： [main.cpp](../main.cpp#L320-L361)
+- 优化流水线中的调用位置（-O1）： [main.cpp](../main.cpp#L318-L361)
 - 分析缓存失效（CFG 会因内联改变）： [middleend/pass/analysis/analysis_manager.cpp](../middleend/pass/analysis/analysis_manager.cpp#L25-L35)
 
 ---
@@ -22,12 +22,12 @@
 
 在 `main.cpp` 的 `optimizeLevel > 0` 分支中，内联位于 mem2reg 之后、标量优化之前：
 
-- [main.cpp](../main.cpp#L332-L360)
+- [main.cpp](../main.cpp#L318-L361)
   - `RemoveUnreachable` → `UnifyReturn` → `Mem2Reg` → `Inline` → `ScalarCSE` → `SCCP` → `ScalarLICM` → `ADCE` → `RemoveUnreachable`
 
 **为什么放在 mem2reg 之后？**
 - 内联需要克隆大量指令；如果 callee 里还保留 `alloca/load/store`，会把“可提升的栈变量”也复制进 caller，既影响性能也增加后续 mem2reg 负担。
-- 所以内联实现里也写了注释：如果还出现 `alloca/store/load`，理论上应已被 mem2reg 清掉（见 [inline.cpp](../middleend/pass/inline.cpp#L728-L731)）。
+- 所以内联实现里也写了注释：如果还出现 `alloca/store/load`，理论上应已被 mem2reg 清掉（见 [inline.cpp](../middleend/pass/inline.cpp#L736-L741)）。
 
 ---
 
@@ -56,7 +56,7 @@
 
 判定函数：`isInlinable(const Function& callee)`
 
-- [inline.cpp](../middleend/pass/inline.cpp#L410-L425)
+- [inline.cpp](../middleend/pass/inline.cpp#L392-L407)
   - 必须有 `funcDef`
   - 不内联“终结型函数”（`funcDef->isTerminator()` 为 true）
   - **只内联 `callee.blocks.size() == 1` 的函数**（保守策略）
@@ -70,7 +70,7 @@
 ### 3.2 避免直接递归
 
 - `isDirectRecursion(caller, callee)`：同名函数直接递归则跳过
-- [inline.cpp](../middleend/pass/inline.cpp#L427-L429)
+- [inline.cpp](../middleend/pass/inline.cpp#L409-L411)
 - callsite 收集时检查：见 [inline.cpp](../middleend/pass/inline.cpp#L476-L481)
 
 ---
@@ -112,6 +112,16 @@
 
 实现：`rewritePhiPredLabelInSuccessors(func, succLabels, oldPred, newPred)`
 - [inline.cpp](../middleend/pass/inline.cpp#L211-L232)
+
+### 4.5 统一的 def/use 获取（避免每个 Pass 重复写 dynamic_cast 链）
+
+为了避免在多个优化里重复实现“这条指令定义了哪个寄存器/使用了哪些寄存器”的 helper（新增指令时要到处改、维护成本高），目前把通用的 def/use 获取收敛到了一个公共工具头文件：
+
+- [middleend/visitor/utils/getter_visitor.h](../middleend/visitor/utils/getter_visitor.h)
+  - `getDefRegOperand(Instruction*)`：返回 def 的寄存器 Operand（没有则为 nullptr）
+  - `forEachUsedReg(Instruction*, fn)`：遍历该指令使用到的寄存器编号
+
+InlinePass 中涉及“扫描 callee 中每条指令的 def 寄存器并做重映射”等逻辑，会复用这套统一接口。
 
 ---
 

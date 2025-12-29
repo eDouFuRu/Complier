@@ -6,6 +6,7 @@
 #include <middleend/pass/analysis/analysis_manager.h>
 #include <middleend/pass/analysis/cfg.h>
 #include <middleend/pass/remove_unreachable.h>
+#include <middleend/visitor/utils/getter_visitor.h>
 
 #include <algorithm>
 #include <deque>
@@ -26,129 +27,6 @@ namespace ME
                 if ((*it)->isTerminator()) return *it;
             }
             return nullptr;
-        }
-
-        static void forEachUsedReg(Instruction* inst, const std::function<void(size_t)>& fn)
-        {
-            auto useOp = [&](Operand* op) {
-                if (!isReg(op)) return;
-                fn(op->getRegNum());
-            };
-
-            if (auto* a = dynamic_cast<ArithmeticInst*>(inst))
-            {
-                useOp(a->lhs);
-                useOp(a->rhs);
-                return;
-            }
-
-            switch (inst->opcode)
-            {
-                case Operator::LOAD:
-                {
-                    auto* i = static_cast<LoadInst*>(inst);
-                    useOp(i->ptr);
-                    break;
-                }
-                case Operator::STORE:
-                {
-                    auto* i = static_cast<StoreInst*>(inst);
-                    useOp(i->val);
-                    useOp(i->ptr);
-                    break;
-                }
-                case Operator::ICMP:
-                {
-                    auto* i = static_cast<IcmpInst*>(inst);
-                    useOp(i->lhs);
-                    useOp(i->rhs);
-                    break;
-                }
-                case Operator::FCMP:
-                {
-                    auto* i = static_cast<FcmpInst*>(inst);
-                    useOp(i->lhs);
-                    useOp(i->rhs);
-                    break;
-                }
-                case Operator::BR_COND:
-                {
-                    auto* i = static_cast<BrCondInst*>(inst);
-                    useOp(i->cond);
-                    break;
-                }
-                case Operator::CALL:
-                {
-                    auto* i = static_cast<CallInst*>(inst);
-                    for (auto& [t, a] : i->args)
-                    {
-                        (void)t;
-                        useOp(a);
-                    }
-                    break;
-                }
-                case Operator::RET:
-                {
-                    auto* i = static_cast<RetInst*>(inst);
-                    if (i->res) useOp(i->res);
-                    break;
-                }
-                case Operator::GETELEMENTPTR:
-                {
-                    auto* i = static_cast<GEPInst*>(inst);
-                    useOp(i->basePtr);
-                    for (auto* idx : i->idxs) useOp(idx);
-                    break;
-                }
-                case Operator::SITOFP:
-                {
-                    auto* i = static_cast<SI2FPInst*>(inst);
-                    useOp(i->src);
-                    break;
-                }
-                case Operator::FPTOSI:
-                {
-                    auto* i = static_cast<FP2SIInst*>(inst);
-                    useOp(i->src);
-                    break;
-                }
-                case Operator::ZEXT:
-                {
-                    auto* i = static_cast<ZextInst*>(inst);
-                    useOp(i->src);
-                    break;
-                }
-                case Operator::PHI:
-                {
-                    auto* i = static_cast<PhiInst*>(inst);
-                    for (auto& [lbl, val] : i->incomingVals)
-                    {
-                        (void)lbl;
-                        useOp(val);
-                    }
-                    break;
-                }
-                default: break;
-            }
-        }
-
-        static Operand* getDefRegOperand(Instruction* inst)
-        {
-            if (auto* a = dynamic_cast<ArithmeticInst*>(inst)) return a->res;
-            switch (inst->opcode)
-            {
-                case Operator::ALLOCA: return static_cast<AllocaInst*>(inst)->res;
-                case Operator::LOAD: return static_cast<LoadInst*>(inst)->res;
-                case Operator::ICMP: return static_cast<IcmpInst*>(inst)->res;
-                case Operator::FCMP: return static_cast<FcmpInst*>(inst)->res;
-                case Operator::CALL: return static_cast<CallInst*>(inst)->res;
-                case Operator::GETELEMENTPTR: return static_cast<GEPInst*>(inst)->res;
-                case Operator::SITOFP: return static_cast<SI2FPInst*>(inst)->dest;
-                case Operator::FPTOSI: return static_cast<FP2SIInst*>(inst)->dest;
-                case Operator::ZEXT: return static_cast<ZextInst*>(inst)->dest;
-                case Operator::PHI: return static_cast<PhiInst*>(inst)->res;
-                default: return nullptr;
-            }
         }
 
         static bool isEssential(Instruction* inst)
@@ -343,7 +221,7 @@ namespace ME
             (void)bid;
             for (auto* inst : b->insts)
             {
-                Operand* def = getDefRegOperand(inst);
+                Operand* def = ME::getDefRegOperand(inst);
                 if (def && isReg(def)) defInst[def->getRegNum()] = inst;
             }
         }
@@ -367,7 +245,7 @@ namespace ME
             Instruction* cur = work.front();
             work.pop_front();
 
-            forEachUsedReg(cur, [&](size_t r) {
+            ME::forEachUsedReg(cur, [&](size_t r) {
                 auto it = defInst.find(r);
                 if (it == defInst.end()) return;
                 Instruction* d = it->second;
@@ -428,7 +306,7 @@ namespace ME
             Instruction* cur = work.front();
             work.pop_front();
 
-            forEachUsedReg(cur, [&](size_t r) {
+            ME::forEachUsedReg(cur, [&](size_t r) {
                 auto it = defInst.find(r);
                 if (it == defInst.end()) return;
                 Instruction* d = it->second;

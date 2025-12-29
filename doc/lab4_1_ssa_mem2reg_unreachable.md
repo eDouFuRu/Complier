@@ -31,7 +31,8 @@
   - 基础 mem2reg（两种特殊情况）：[runSimpleCases](../middleend/pass/mem2reg.cpp#L305-L479)
   - 完整 mem2reg：phi 插入 + rename：[runFull](../middleend/pass/mem2reg.cpp#L481-L775)
 - 删除没有 use 的 def（ADCE：活性反向传播 + 控制流修正）
-  - [middleend/pass/adce.cpp](../middleend/pass/adce.cpp#L333-L514)
+  - [middleend/pass/adce.cpp](../middleend/pass/adce.cpp#L211-L395)
+  - def/use 获取公共工具（供 ADCE/Inline/CSE 等复用）：[middleend/visitor/utils/getter_visitor.h](../middleend/visitor/utils/getter_visitor.h)
 - Analysis Manager（IR 变更后清缓存）
   - [middleend/pass/analysis/analysis_manager.cpp](../middleend/pass/analysis/analysis_manager.cpp#L25-L35)
 
@@ -105,7 +106,7 @@
 
 实验要求中的“删除没有 use 的 def 变量及相关指令”，在本工程中落地为 **ADCE（Aggressive Dead Code Elimination）**：
 
-- 实现入口： [ADCEPass::runOnFunction](../middleend/pass/adce.cpp#L333-L514)
+- 实现入口： [ADCEPass::runOnFunction](../middleend/pass/adce.cpp#L211-L395)
 
 ### 2.1 目标：删掉“对最终可观察行为无影响”的指令
 
@@ -118,7 +119,7 @@
 
 ### 2.2 核心算法：从 essential 出发做反向活性传播
 
-关键步骤在 [adce.cpp](../middleend/pass/adce.cpp#L333-L376)：
+关键步骤在 [adce.cpp](../middleend/pass/adce.cpp#L218-L257)：
 
 1. 构建 def 表：`reg -> defInst`
 2. 初始化工作队列：把所有 essential 指令入队并标记 live
@@ -126,22 +127,31 @@
 
 这样最终 `liveInst` 集合就是“必须保留的指令闭包”。
 
+**实现补充：统一的 def/use 获取**
+
+为了避免在每个 Pass 里复制一份“指令 def/use 提取”的 `dynamic_cast` 链，本工程把通用逻辑收敛到：
+
+- [middleend/visitor/utils/getter_visitor.h](../middleend/visitor/utils/getter_visitor.h)
+
+在 ADCE 中：
+- 构建 `defInst` 时通过 `getDefRegOperand(inst)` 取 def
+- 反向传播时通过 `forEachUsedReg(inst, fn)` 遍历 use
+
 ### 2.3 控制流修正：避免留下 `br i1 %cond` 但 `%cond` 被删
 
 如果一个 `br_cond` 的两个后继里有一个已经被判定不需要（dead block），我们会把它改写成 `br_uncond`，并删掉被删除边对应的 phi incoming：
 
-- “保留分支条件”为 live 的根：见 [adce.cpp](../middleend/pass/adce.cpp#L415-L437)
-- 改写 terminator + 删除对应 phi incoming：见 [adce.cpp](../middleend/pass/adce.cpp#L439-L470)
+- “保留分支条件”为 live 的根：见 [adce.cpp](../middleend/pass/adce.cpp#L289-L315)
+- 改写 terminator + 删除对应 phi incoming：见 [adce.cpp](../middleend/pass/adce.cpp#L317-L355)
 
 ### 2.4 删除 dead 指令 / dead 块 + phi 清理 + 再跑不可达清理
 
-- 删除不 needed 的基本块：见 [adce.cpp](../middleend/pass/adce.cpp#L472-L483)
-- 在保留块中删除非 live 且非 terminator 的指令：见 [adce.cpp](../middleend/pass/adce.cpp#L485-L503)
+- 删除不 needed 的基本块 + 删除 dead 指令：见 [adce.cpp](../middleend/pass/adce.cpp#L356-L383)
 - 清理 phi：
   - 去掉来自已删除前驱的 incoming
   - 若 phi 只剩 1 个 incoming，则把 phi 结果寄存器替换为该值并删除 phi
   - 相关代码在同文件上部（本段核心调用点见 [adce.cpp](../middleend/pass/adce.cpp#L507-L512)）
-- 最后调用 `RemoveUnreachablePass` 做一次收尾（保证 CFG/块内结构干净）：见 [adce.cpp](../middleend/pass/adce.cpp#L510-L512)
+- 最后调用 `RemoveUnreachablePass` 做一次收尾（保证 CFG/块内结构干净）：见 [adce.cpp](../middleend/pass/adce.cpp#L385-L392)
 
 ---
 
