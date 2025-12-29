@@ -132,6 +132,69 @@ def count_divmod(text: str) -> int:
     return len(re.findall(r"\b(sdiv|srem)\b", text))
 
 
+def iter_main_block_lines(blocks: dict[int, str]):
+    for bid, btxt in blocks.items():
+        for line in btxt.splitlines():
+            yield bid, line
+
+
+def collect_main_reg_defs(blocks: dict[int, str]):
+    """Return (reg_def_block, reg_def_rhs) for @main."""
+    reg_def_block: dict[int, int] = {}
+    reg_def_rhs: dict[int, str] = {}
+    for bid, line in iter_main_block_lines(blocks):
+        m = DEF_RE.match(line)
+        if not m:
+            continue
+        r = int(m.group(2))
+        reg_def_block[r] = bid
+        reg_def_rhs[r] = m.group(3).strip()
+    return reg_def_block, reg_def_rhs
+
+
+def parse_divmod_rhs(rhs: str):
+    """Return (op, used_regs[]) if rhs is sdiv/srem, else None."""
+    rhs = rhs.strip()
+    m = re.match(r"^(sdiv|srem)\s+\S+\s+(.+?)\s*,\s*(.+)$", rhs)
+    if not m:
+        return None
+    op = m.group(1)
+    a = m.group(2)
+    b = m.group(3)
+    used = [int(x) for x in REG_USE_RE.findall(a + " " + b)]
+    used = sorted(set(used))
+    return op, used
+
+
+def compute_loop_dominators(loop: set[int], header: int, succ: dict[int, list[int]], inv: dict[int, list[int]]):
+    """Compute dominators within the loop subgraph (iterative algorithm)."""
+    loop_nodes = sorted([n for n in loop if n in succ])
+    dom: dict[int, set[int]] = {n: set(loop_nodes) for n in loop_nodes}
+    if header in dom:
+        dom[header] = {header}
+
+    changed = True
+    while changed:
+        changed = False
+        for n in loop_nodes:
+            if n == header:
+                continue
+            preds = [p for p in inv.get(n, []) if p in loop]
+            if not preds:
+                new = {n}
+            else:
+                inter = None
+                for p in preds:
+                    if p not in dom:
+                        continue
+                    inter = dom[p] if inter is None else (inter & dom[p])
+                new = {n} | (inter if inter is not None else set())
+            if new != dom[n]:
+                dom[n] = new
+                changed = True
+    return dom
+
+
 def read_text(path: str) -> str:
     with open(path, "r", encoding="utf-8", errors="ignore") as f:
         return f.read()
@@ -329,6 +392,65 @@ def check_group(group: str, paths: list[str]):
             msg = "ok" if ok else f"{len(unused)} unused pure defs (first: {unused[0].strip()})"
             results.append((base, ok, msg))
 
+        elif group == "mem2reg":
+            # mem2reg should promote stack variables to SSA:
+            # - typically eliminates alloca/load/store for scalar locals
+            # - introduces phi nodes in complex control-flow cases
+            # We keep this conservative: require at least one phi and no alloca/load/store.
+            has_phi = (" phi " in text)
+            has_alloca = ("alloca" in text)
+            has_load = (re.search(r"\bload\b", text) is not None)
+            has_store = (re.search(r"\bstore\b", text) is not None)
+            ok = has_phi and (not has_alloca) and (not has_load) and (not has_store)
+            msg = "ok" if ok else f"phi={has_phi} alloca={has_alloca} load={has_load} store={has_store}"
+            results.append((base, ok, msg))
+
+        elif group == "eliUnreachablebb":
+            # RemoveUnreachable should ensure:
+            # 1) no instructions appear after 'ret' inside a block
+            # 2) all branch targets refer to existing blocks
+            blocks = parse_main_blocks(text)
+            if not blocks:
+                results.append((base, False, "no @main blocks found"))
+                continue
+
+            # (1) no inst after ret
+            bad_after_ret = False
+            seen_ret = False
+            for line in "\n".join(blocks[bid] for bid in sorted(blocks)).splitlines():
+                if BLOCK_RE.match(line):
+                    seen_ret = False
+                    continue
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                if stripped.startswith("ret "):
+                    seen_ret = True
+                    continue
+                if seen_ret:
+                    # allow closing brace handled outside @main parsing; within blocks, next meaningful line must be a new block
+                    bad_after_ret = True
+                    break
+
+            succ = build_succ_from_blocks(blocks)
+            all_blocks = set(blocks.keys())
+            missing_targets = []
+            for u, vs in succ.items():
+                for v in vs:
+                    if v not in all_blocks:
+                        missing_targets.append((u, v))
+                        break
+                if missing_targets:
+                    break
+
+            ok = (not bad_after_ret) and (len(missing_targets) == 0)
+            msg = "ok" if ok else (
+                ("has instruction after ret" if bad_after_ret else "") +
+                ("; " if bad_after_ret and missing_targets else "") +
+                (f"missing branch target Block{missing_targets[0][1]} from Block{missing_targets[0][0]}" if missing_targets else "")
+            )
+            results.append((base, ok, msg))
+
         elif group == "scalar_cse":
             dups = find_local_cse_duplicates(text)
             ok = (len(dups) == 0)
@@ -349,12 +471,11 @@ def check_group(group: str, paths: list[str]):
             results.append((base, ok, msg))
 
         elif group == "scalar_licm":
-            # Scalar LICM should hoist loop-invariant div/mod-heavy expressions out of the loop.
-            # Heuristic check:
-            # - Parse blocks in @main
-            # - Detect a backedge (u -> v where v <= u)
-            # - Build an approximate natural loop by backwards traversal from latch to header
-            # - Expect div/mod count before loop header to be significantly larger than inside the loop
+            # Stricter LICM check (still conservative):
+            # 1) Locate a natural loop in @main via a backedge.
+            # 2) Require a unique preheader predecessor of the header outside the loop.
+            # 3) Ensure several div/mod defs exist in the preheader and are USED inside the loop.
+            # 4) Ensure no loop-invariant div/mod remains inside the loop.
             blocks = parse_main_blocks(text)
             if not blocks:
                 results.append((base, False, "no @main blocks found"))
@@ -369,19 +490,85 @@ def check_group(group: str, paths: list[str]):
             inv = build_inv_from_succ(succ)
             loop = natural_loop_blocks(header, latch, inv)
 
-            before_blocks = [bid for bid in blocks.keys() if bid < header]
-            before_txt = "\n".join(blocks[bid] for bid in sorted(before_blocks))
+            outside_preds = [p for p in inv.get(header, []) if p in blocks and p not in loop]
+            if len(outside_preds) != 1:
+                results.append((base, False, f"expected unique preheader pred, got {len(outside_preds)} (header=Block{header})"))
+                continue
+            preheader = outside_preds[0]
+
+            reg_def_block, reg_def_rhs = collect_main_reg_defs(blocks)
+            loop_defined_regs = {r for r, bid in reg_def_block.items() if bid in loop}
+
             loop_txt = "\n".join(blocks[bid] for bid in sorted(loop) if bid in blocks)
+            loop_used_regs = {int(x) for x in REG_USE_RE.findall(loop_txt)}
 
-            before_cnt = count_divmod(before_txt)
-            loop_cnt = count_divmod(loop_txt)
+            # Dominators inside the loop to approximate "must execute every iteration".
+            dom = compute_loop_dominators(loop, header, succ, inv)
+            latch_dom = dom.get(latch, set())
 
-            # For provided licm1, the hoisted expression contains many srem/sdiv; loop keeps only a few.
-            ok = (before_cnt >= 5) and (before_cnt > loop_cnt) and (loop_cnt <= 6)
-            msg = (
-                "ok" if ok else f"div/mod not hoisted enough: before={before_cnt} loop={loop_cnt} (header=Block{header})"
-            )
-            results.append((base, ok, msg))
+            # Build preheader def-use within the block for transitive dependency queries.
+            pre_defs: dict[int, list[int]] = {}
+            pre_divmod_regs: set[int] = set()
+            pre_divmods = 0
+            for r, bid in reg_def_block.items():
+                if bid != preheader:
+                    continue
+                rhs = reg_def_rhs.get(r, "")
+                uses = [int(x) for x in REG_USE_RE.findall(rhs)]
+                pre_defs[r] = sorted(set(uses))
+                dm = parse_divmod_rhs(rhs)
+                if dm:
+                    pre_divmods += 1
+                    pre_divmod_regs.add(r)
+
+            # A loop-used reg is considered "fed by hoisted div/mod" if it depends (transitively)
+            # on any preheader div/mod result.
+            def depends_on_divmod(root: int) -> bool:
+                seen = set()
+                stack = [root]
+                while stack:
+                    x = stack.pop()
+                    if x in seen:
+                        continue
+                    seen.add(x)
+                    if x in pre_divmod_regs and x != root:
+                        return True
+                    for u in pre_defs.get(x, []):
+                        if u in pre_defs:
+                            stack.append(u)
+                return False
+
+            loop_used_preheader_regs = [r for r, bid in reg_def_block.items() if bid == preheader and r in loop_used_regs]
+            fed = [r for r in loop_used_preheader_regs if depends_on_divmod(r)]
+            hoisted_contrib = len(fed)
+
+            # (4) Fail if any loop-invariant div/mod still exists inside loop in a must-execute block
+            # (approximated as dominating the latch within the loop subgraph).
+            invariant_divmod_in_loop = []
+            for r, bid in reg_def_block.items():
+                if bid not in loop:
+                    continue
+                rhs = reg_def_rhs.get(r, "")
+                dm = parse_divmod_rhs(rhs)
+                if not dm:
+                    continue
+                _, used_regs = dm
+                # Loop-invariant if all operand regs are defined outside the loop.
+                if all(u not in loop_defined_regs for u in used_regs):
+                    # Only require hoisting when the op is in a must-execute block.
+                    if bid in latch_dom:
+                        invariant_divmod_in_loop.append(f"%reg_{r} in Block{bid}: {rhs}")
+
+            # Require: many div/mod ops hoisted into preheader AND at least one loop-used value
+            # is clearly built from those hoisted div/mod results.
+            ok = (pre_divmods >= 5) and (hoisted_contrib >= 1) and (len(invariant_divmod_in_loop) == 0)
+            if ok:
+                results.append((base, True, "ok"))
+            else:
+                detail = f"preheader=Block{preheader} preDivMods={pre_divmods} hoistedContrib={hoisted_contrib} invDivModsInLoop={len(invariant_divmod_in_loop)}"
+                if invariant_divmod_in_loop:
+                    detail += f" (first: {invariant_divmod_in_loop[0]})"
+                results.append((base, False, detail))
 
         else:
             # For other groups, just basic sanity: llvm-as-like undefined value is hard to detect

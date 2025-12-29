@@ -121,43 +121,51 @@ for input_name in input_folders:
             # If compilation/execution failed, don't run structure checks on stale outputs.
             if ok == 0:
                 continue
-            if(input_name=="eliUnreachablebb"):
-                result_ll = os.path.join(group_out_dir, name + ".ll")
-                stats = os.stat(result_ll)
-                if(stats.st_size > 8000):
-                    print("\033[91mOptimize Test Failed on\033[0m"+file)    
-                else:
-                    print("\033[92mOptimize Test Passed on \033[0m"+file)   
-            if(input_name=="basic_mem2reg"):
-                result_ll = os.path.join(group_out_dir, name + ".ll")
-                is_alloca=0
-                with open(result_ll) as res:
-                    try:
-                        resfile = res.readlines()
-                    except Exception as e:
-                        print("\033[91mUnknown Error on \033[0m"+result_ll+", \033[91mPlease check your output file\033[0m")
-                    else:
-                        for line in resfile:
-                            if "alloca" in line:
-                                print("\033[91mOptimize Test Failed on \033[0m"+file)
-                                is_alloca=1
-                                break  
-                        if(is_alloca==0):
-                            print("\033[92mOptimize Test Passed on \033[0m"+file)  
 
-            if(input_name=="inline"):
-                # Inline test: ensure call to the tiny helper is eliminated.
-                result_ll = os.path.join(group_out_dir, name + ".ll")
-                with open(result_ll) as res:
-                    try:
+            # ================= Structural checks & unified reporting =================
+            result_ll = os.path.join(group_out_dir, name + ".ll")
+            passed = True
+            fail_reason = ""
+
+            if input_name == "eliUnreachablebb":
+                stats = os.stat(result_ll)
+                if stats.st_size > 8000:
+                    passed = False
+                    fail_reason = "output too large (unreachable blocks likely not removed)"
+
+            elif input_name == "basic_mem2reg":
+                try:
+                    with open(result_ll) as res:
                         resfile = res.read()
-                    except Exception as e:
-                        print("\033[91mUnknown Error on \033[0m"+result_ll+", \033[91mPlease check your output file\033[0m")
-                    else:
-                        if "call i32 @add1" in resfile:
-                            print("\033[91mOptimize Test Failed on \033[0m"+file)
-                        else:
-                            print("\033[92mOptimize Test Passed on \033[0m"+file)
+                except Exception as e:
+                    passed = False
+                    fail_reason = f"cannot read output ll: {e}"
+                else:
+                    if "alloca" in resfile:
+                        passed = False
+                        fail_reason = "still contains 'alloca'"
+
+            elif input_name == "inline":
+                # Inline test: ensure call to the tiny helper is eliminated.
+                try:
+                    with open(result_ll) as res:
+                        resfile = res.read()
+                except Exception as e:
+                    passed = False
+                    fail_reason = f"cannot read output ll: {e}"
+                else:
+                    if "call i32 @add1" in resfile:
+                        passed = False
+                        fail_reason = "still has 'call i32 @add1'"
+
+            # Other groups (mem2reg/adce/scalar_cse/sccp/scalar_licm...) currently do not
+            # have additional structural checks here, but we still report Passed/Failed.
+
+            if passed:
+                print("\033[92mOptimize Test Passed on \033[0m" + file)
+            else:
+                # Keep message compact; reason helps debugging.
+                print("\033[91mOptimize Test Failed on \033[0m" + file + (" (" + fail_reason + ")" if fail_reason else ""))
     
 os.system("rm tmp.out")
 os.system("rm a.out")
