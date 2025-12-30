@@ -50,9 +50,7 @@ Block2:
 	%reg_61 = sdiv i32 %reg_1727, 10
 	%reg_62 = add i32 %reg_58, %reg_61
 	%reg_66 = srem i32 %reg_62, 998244353
-	%reg_1510 = srem i32 %reg_1727, 2
-	%reg_1512 = icmp eq i32 %reg_1510, 0
-	br i1 %reg_1512, label %Block4, label %Block5
+	br label %Block5
 Block3:
 	call void @putint(i32 %reg_1726)
 	call void @putch(i32 10)
@@ -61,8 +59,6 @@ Block3:
 	call void @putch(i32 %reg_1723)
 	call void @putch(i32 10)
 	ret i32 0
-Block4:
-	br label %Block5
 Block5:
 	%reg_1691 = add i32 %reg_1727, 1
 	br label %Block1

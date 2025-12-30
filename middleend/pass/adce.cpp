@@ -207,6 +207,32 @@ namespace ME
             }
         }
 
+        static bool hasPhiPrefix(const Block& b)
+        {
+            for (auto* inst : b.insts)
+            {
+                return inst && inst->opcode == Operator::PHI;
+            }
+            return false;
+        }
+
+        // A trivial forwarding block is a block that contains only one terminator:
+        //   br label %X
+        // and has no PHI nodes (otherwise the predecessor label matters).
+        static bool isTrivialForwardingTo(Function& func, size_t blkLabel, size_t expectedTarget)
+        {
+            auto* blk = func.getBlock(blkLabel);
+            if (!blk) return false;
+            if (hasPhiPrefix(*blk)) return false;
+            if (blk->insts.size() != 1) return false;
+            Instruction* term = blk->insts.back();
+            if (!term || term->opcode != Operator::BR_UNCOND) return false;
+            auto* br = static_cast<BrUncondInst*>(term);
+            auto* to = dynamic_cast<LabelOperand*>(br->target);
+            if (!to) return false;
+            return to->lnum == expectedTarget;
+        }
+
     }  // namespace
 
     void ADCEPass::runOnFunction(Function& function)
@@ -402,6 +428,36 @@ namespace ME
             auto* f  = dynamic_cast<LabelOperand*>(br->falseTar);
             if (!t || !f) continue;
 
+            // CFG fold: if one target is a trivial forwarding block to the other target,
+            // then the conditional branch is redundant and its condition becomes dead.
+            // Only do this when the final target has no PHI prefix (otherwise changing
+            // the predecessor label would change PHI selection semantics).
+            if (auto* falseBlk = function.getBlock(f->lnum);
+                falseBlk && !hasPhiPrefix(*falseBlk) && isTrivialForwardingTo(function, t->lnum, f->lnum))
+            {
+                if (auto* dropBlock = function.getBlock(t->lnum)) dropPhiIncomingFromPred(*dropBlock, bid);
+                auto it = std::find(b->insts.begin(), b->insts.end(), term);
+                if (it != b->insts.end())
+                {
+                    delete *it;
+                    *it = new BrUncondInst(getLabelOperand(f->lnum));
+                }
+                continue;
+            }
+
+            if (auto* trueBlk = function.getBlock(t->lnum);
+                trueBlk && !hasPhiPrefix(*trueBlk) && isTrivialForwardingTo(function, f->lnum, t->lnum))
+            {
+                if (auto* dropBlock = function.getBlock(f->lnum)) dropPhiIncomingFromPred(*dropBlock, bid);
+                auto it = std::find(b->insts.begin(), b->insts.end(), term);
+                if (it != b->insts.end())
+                {
+                    delete *it;
+                    *it = new BrUncondInst(getLabelOperand(t->lnum));
+                }
+                continue;
+            }
+
             bool tNeeded = needed.find(t->lnum) != needed.end();
             bool fNeeded = needed.find(f->lnum) != needed.end();
 
@@ -455,6 +511,108 @@ namespace ME
             }
 
             ++itB;
+        }
+
+        // After dead instruction deletion, some blocks may become trivial forwarders.
+        // Fold redundant conditional branches again so their conditions become dead.
+        for (auto& [bid, b] : function.blocks)
+        {
+            (void)bid;
+            if (!b) continue;
+            Instruction* term = getTerminator(*b);
+            if (!term) continue;
+            if (term->opcode != Operator::BR_COND) continue;
+
+            auto* br = static_cast<BrCondInst*>(term);
+            auto* t  = dynamic_cast<LabelOperand*>(br->trueTar);
+            auto* f  = dynamic_cast<LabelOperand*>(br->falseTar);
+            if (!t || !f) continue;
+
+            if (auto* falseBlk = function.getBlock(f->lnum);
+                falseBlk && !hasPhiPrefix(*falseBlk) && isTrivialForwardingTo(function, t->lnum, f->lnum))
+            {
+                if (auto* dropBlock = function.getBlock(t->lnum)) dropPhiIncomingFromPred(*dropBlock, bid);
+                auto it = std::find(b->insts.begin(), b->insts.end(), term);
+                if (it != b->insts.end())
+                {
+                    delete *it;
+                    *it = new BrUncondInst(getLabelOperand(f->lnum));
+                }
+                continue;
+            }
+
+            if (auto* trueBlk = function.getBlock(t->lnum);
+                trueBlk && !hasPhiPrefix(*trueBlk) && isTrivialForwardingTo(function, f->lnum, t->lnum))
+            {
+                if (auto* dropBlock = function.getBlock(f->lnum)) dropPhiIncomingFromPred(*dropBlock, bid);
+                auto it = std::find(b->insts.begin(), b->insts.end(), term);
+                if (it != b->insts.end())
+                {
+                    delete *it;
+                    *it = new BrUncondInst(getLabelOperand(t->lnum));
+                }
+                continue;
+            }
+        }
+
+        // Folding may make previously-live condition computations dead.
+        // Run a small, safe fixpoint DCE sweep: delete non-essential, non-terminator
+        // def instructions whose result register is unused.
+        for (;;)
+        {
+            std::unordered_set<size_t> usedRegs;
+            usedRegs.reserve(function.getMaxReg() + 1);
+
+            for (auto& [bid, b] : function.blocks)
+            {
+                (void)bid;
+                if (!b) continue;
+                for (auto* inst : b->insts)
+                {
+                    if (!inst) continue;
+                    ME::forEachUsedReg(inst, [&](size_t r) { usedRegs.insert(r); });
+                }
+            }
+
+            bool changed = false;
+            for (auto& [bid, b] : function.blocks)
+            {
+                (void)bid;
+                if (!b) continue;
+                Instruction* term = getTerminator(*b);
+                for (auto it = b->insts.begin(); it != b->insts.end();)
+                {
+                    Instruction* inst = *it;
+                    if (!inst || inst == term)
+                    {
+                        ++it;
+                        continue;
+                    }
+                    if (inst->opcode == Operator::PHI || isEssential(inst))
+                    {
+                        ++it;
+                        continue;
+                    }
+
+                    Operand* def = ME::getDefRegOperand(inst);
+                    if (!def || !isReg(def))
+                    {
+                        ++it;
+                        continue;
+                    }
+                    if (usedRegs.find(def->getRegNum()) != usedRegs.end())
+                    {
+                        ++it;
+                        continue;
+                    }
+
+                    delete inst;
+                    it = b->insts.erase(it);
+                    changed = true;
+                }
+            }
+
+            if (!changed) break;
         }
 
         // Clean up phis and unreachable blocks.
