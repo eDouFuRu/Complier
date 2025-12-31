@@ -483,12 +483,46 @@ namespace ME
             }
         }
 
+        static bool foldConstBrInBlock(Function& function, size_t bid, Block& b, std::vector<Instruction*>& trash)
+        {
+            Instruction* term = getTerminator(b);
+            if (!term || term->opcode != Operator::BR_COND) return false;
+            auto* br = static_cast<BrCondInst*>(term);
+
+            if (!isImmI32(br->cond)) return false;
+            auto* t = dynamic_cast<LabelOperand*>(br->trueTar);
+            auto* f = dynamic_cast<LabelOperand*>(br->falseTar);
+            if (!t || !f) return false;
+
+            int  ci   = static_cast<ImmeI32Operand*>(br->cond)->value;
+            bool take = (ci != 0);
+            size_t keep = take ? t->lnum : f->lnum;
+            size_t drop = take ? f->lnum : t->lnum;
+
+            // Never fold into an undefined label.
+            if (!function.getBlock(keep)) return false;
+
+            if (auto* dropBlock = function.getBlock(drop)) dropPhiIncomingFromPred(*dropBlock, bid);
+
+            auto it = std::find(b.insts.begin(), b.insts.end(), term);
+            if (it == b.insts.end()) return false;
+
+            // Replace but defer delete: old terminator may still be referenced in worklists.
+            *it = new BrUncondInst(getLabelOperand(keep));
+            trash.push_back(term);
+            return true;
+        }
+
     }  // namespace
 
     void SCCPPass::runOnFunction(Function& function)
     {
         auto* cfg = Analysis::AM.get<Analysis::CFG>(function);
         if (!cfg) return;
+
+        // Instructions removed/replaced during the pass are deleted at the end to avoid
+        // dangling pointers in use-lists / worklists.
+        std::vector<Instruction*> trash;
 
         // Instruction -> parent block id mapping (used to filter unreachable evaluation).
         std::unordered_map<Instruction*, size_t> inst2block;
@@ -646,32 +680,21 @@ namespace ME
                 {
                     // non-zero => true
                     size_t keep = 0;
-                    size_t drop = 0;
                     auto* t = dynamic_cast<LabelOperand*>(br->trueTar);
                     auto* f = dynamic_cast<LabelOperand*>(br->falseTar);
                     if (!t || !f) return;
                     if (*ci != 0)
                     {
                         keep = t->lnum;
-                        drop = f->lnum;
                     }
                     else
                     {
                         keep = f->lnum;
-                        drop = t->lnum;
                     }
 
-                    // Remove edge bid -> drop if that block still exists.
-                    if (auto* dropBlock = function.getBlock(drop)) dropPhiIncomingFromPred(*dropBlock, bid);
-
-                    // Rewrite terminator in-place.
-                    auto it = std::find(b.insts.begin(), b.insts.end(), term);
-                    if (it != b.insts.end())
-                    {
-                        delete *it;
-                        *it = new BrUncondInst(getLabelOperand(keep));
-                    }
-
+                    // SCCP analysis phase: only mark the executable edge.
+                    // Do NOT mutate IR here (the condition can later become OVERDEF when new
+                    // predecessors become reachable, e.g., at loop headers).
                     markBlock(keep);
                     // New executable edge bid -> keep
                     enqueuePhiOfBlock(keep);
@@ -719,6 +742,16 @@ namespace ME
                 if (it == inst2block.end()) continue;
                 size_t bid = it->second;
                 if (reachable.find(bid) == reachable.end()) continue;
+
+                // Terminators can become foldable only after their condition becomes CONST.
+                // They are in the use-list, so make sure we reprocess the *current* terminator.
+                if (inst->isTerminator())
+                {
+                    auto bit = function.blocks.find(bid);
+                    if (bit != function.blocks.end()) processTerminator(bid, *bit->second);
+                    continue;
+                }
+
                 evalInst(inst, bid);
             }
         }
@@ -730,10 +763,18 @@ namespace ME
             for (auto* inst : b->insts) rewriteOperandsInInst(inst, vals);
         }
 
-        // Now remove unreachable blocks and cleanup phi incoming.
-        ME::RemoveUnreachablePass ru;
-        ru.runOnFunction(function);
+        // After rewriting, some branch conditions may have become immediates (e.g. %cond -> 1),
+        // so do a final local fold pass before removing unreachable blocks.
+        for (auto& [bid, b] : function.blocks)
+        {
+            (void)bid;
+            foldConstBrInBlock(function, bid, *b, trash);
+        }
+
+        // Folding edges can make some phi incomings stale; keep phi consistent.
         cleanupPhiIncoming(function);
+
+        for (auto* inst : trash) delete inst;
 
         Analysis::AM.invalidate(function);
     }

@@ -352,7 +352,6 @@ int main(int argc, char** argv)
 
             ME::ScalarLICMPass scalarLICM;
             scalarLICM.runOnModule(m);
-
             ME::ADCEPass adce;
             adce.runOnModule(m);
 
