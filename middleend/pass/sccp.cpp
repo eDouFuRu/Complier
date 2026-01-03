@@ -20,12 +20,17 @@ namespace ME
 {
     namespace
     {
+        // 一些轻量的操作数判定工具：
+        // - REG：SSA 虚拟寄存器（需要从 lattice 表里查值域）
+        // - IMMEI32 / IMMEF32：立即数（天然是 CONST）
         static bool isReg(const Operand* op) { return op && op->getType() == OperandType::REG; }
         static bool isImmI32(const Operand* op) { return op && op->getType() == OperandType::IMMEI32; }
         static bool isImmF32(const Operand* op) { return op && op->getType() == OperandType::IMMEF32; }
 
         static Instruction* getTerminator(Block& b)
         {
+            // 终结指令（块末尾的控制流指令）决定控制流走向：br/ret 等。
+            // 这里从后往前找，避免依赖“终结指令一定是最后一条”的假设。
             for (auto it = b.insts.rbegin(); it != b.insts.rend(); ++it)
             {
                 if ((*it)->isTerminator()) return *it;
@@ -42,6 +47,10 @@ namespace ME
 
         struct LatticeVal
         {
+            // 三值格：
+            // - UNDEF：未知（信息不足/尚未在可达路径上观察到）
+            // - CONST：确定为常量，c 指向常量操作数
+            // - OVERDEF：无法确定为常量（保守：可能随运行时变化）
             LatticeKind kind{LatticeKind::UNDEF};
             Operand*    c{nullptr};
         };
@@ -50,7 +59,8 @@ namespace ME
         {
             if (a.kind != b.kind) return false;
             if (a.kind != LatticeKind::CONST) return true;
-            // Compare constant by text; operands are factory-singletons for immediates.
+            // 常量相等判定：本项目的立即数 operand 由工厂创建，通常是单例；
+            // 这里用 toString + type 做稳妥比较，避免指针地址差异导致误判。
             return a.c && b.c && a.c->toString() == b.c->toString() && a.c->getType() == b.c->getType();
         }
 
@@ -59,7 +69,7 @@ namespace ME
             if (a.kind == LatticeKind::OVERDEF || b.kind == LatticeKind::OVERDEF) return {LatticeKind::OVERDEF, nullptr};
             if (a.kind == LatticeKind::UNDEF) return b;
             if (b.kind == LatticeKind::UNDEF) return a;
-            // CONST vs CONST
+            // CONST vs CONST：相同常量 -> 仍为 CONST；不同常量 -> OVERDEF（路径冲突）
             if (a.c && b.c && a.c->toString() == b.c->toString() && a.c->getType() == b.c->getType()) return a;
             return {LatticeKind::OVERDEF, nullptr};
         }
@@ -69,6 +79,7 @@ namespace ME
             if (!op) return {LatticeKind::UNDEF, nullptr};
             if (isImmI32(op) || isImmF32(op)) return {LatticeKind::CONST, op};
             if (!isReg(op)) return {LatticeKind::OVERDEF, nullptr};
+            // REG：从 vals 表里查；不存在默认 UNDEF
             auto it = vals.find(op->getRegNum());
             if (it == vals.end()) return {LatticeKind::UNDEF, nullptr};
             return it->second;
@@ -117,7 +128,7 @@ namespace ME
             if (lv.kind == LatticeKind::OVERDEF || rv.kind == LatticeKind::OVERDEF) return {LatticeKind::OVERDEF, nullptr};
             if (lv.kind == LatticeKind::UNDEF || rv.kind == LatticeKind::UNDEF) return {LatticeKind::UNDEF, nullptr};
 
-            // both CONST
+            // 两个操作数都是 CONST，才进行编译期常量折叠。
             if (a->dt == DataType::I32 || a->dt == DataType::I1)
             {
                 auto li = asI32Const(lv);
@@ -130,7 +141,9 @@ namespace ME
                     case Operator::ADD: return {LatticeKind::CONST, getImmeI32Operand(x + y)};
                     case Operator::SUB: return {LatticeKind::CONST, getImmeI32Operand(x - y)};
                     case Operator::MUL: return {LatticeKind::CONST, getImmeI32Operand(x * y)};
-                    case Operator::DIV: return {LatticeKind::OVERDEF, nullptr}; // avoid div-by-zero folding
+                    // 保守策略：DIV/MOD 不做折叠，避免除 0、溢出、实现语义细节等问题。
+                    // 这样做能保证“编译期折叠行为”不会与“运行期行为”不一致。
+                    case Operator::DIV: return {LatticeKind::OVERDEF, nullptr};
                     case Operator::MOD: return {LatticeKind::OVERDEF, nullptr};
                     case Operator::BITAND: return {LatticeKind::CONST, getImmeI32Operand(x & y)};
                     case Operator::BITXOR: return {LatticeKind::CONST, getImmeI32Operand(x ^ y)};
@@ -152,6 +165,7 @@ namespace ME
                     case Operator::FADD: return {LatticeKind::CONST, getImmeF32Operand(x + y)};
                     case Operator::FSUB: return {LatticeKind::CONST, getImmeF32Operand(x - y)};
                     case Operator::FMUL: return {LatticeKind::CONST, getImmeF32Operand(x * y)};
+                    // 同样保守：FDIV 也不折叠，避免 NaN/Inf/舍入等细节差异。
                     case Operator::FDIV: return {LatticeKind::OVERDEF, nullptr};
                     default: return {LatticeKind::OVERDEF, nullptr};
                 }
@@ -198,7 +212,9 @@ namespace ME
             const std::unordered_map<size_t, std::unordered_set<size_t>>& preds)
         {
             LatticeVal acc{LatticeKind::UNDEF, nullptr};
-            // Only consider incoming from reachable predecessors.
+            // PHI 的语义是“从哪个前驱来就选哪一项”，因此：
+            // - 不可达前驱对应的 incoming 在运行时永远不会被选中，必须忽略
+            // - 额外用 preds 校验一下 CFG 关系，避免不一致 CFG 导致错误合并
             for (auto& [lblOp, valOp] : phi->incomingVals)
             {
                 auto* lbl = dynamic_cast<LabelOperand*>(lblOp);
@@ -217,6 +233,9 @@ namespace ME
         static void buildUseLists(Function& function,
             std::unordered_map<size_t, std::vector<Instruction*>>& users)
         {
+            // users：反向 use-list
+            // users[r] = 所有使用寄存器 r 的指令
+            // 当 r 的 lattice 发生变化时，只需要把 users[r] 入队即可（稀疏）。
             auto addUse = [&](Operand* op, Instruction* inst) {
                 if (!isReg(op)) return;
                 users[op->getRegNum()].push_back(inst);
@@ -328,6 +347,9 @@ namespace ME
 
         static void dropPhiIncomingFromPred(Block& succ, size_t predLabel)
         {
+            // 在做“分支折叠”时，某些边会被逻辑删除。
+            // 对于将要变成不可达的后继块，可以先把来自 predLabel 的 phi incoming 删除，
+            // 避免后续出现无用/脏的 incoming 项。
             auto* predLblOp = getLabelOperand(predLabel);
             for (auto it = succ.insts.begin(); it != succ.insts.end(); ++it)
             {
@@ -340,6 +362,9 @@ namespace ME
 
         static void cleanupPhiIncoming(Function& func)
         {
+            // 清理 PHI 的 incoming：
+            // - 如果 incoming 的 label 指向的块已经不存在（被其他 pass 删除），移除该项。
+            // 这是一个“保底一致性”步骤，避免 IR 出现悬空 label。
             std::unordered_set<size_t> existing;
             for (auto& [bid, b] : func.blocks)
             {
@@ -371,6 +396,7 @@ namespace ME
 
         static Operand* resolveConstOp(Operand* op, std::unordered_map<size_t, LatticeVal>& vals)
         {
+            // 若 op 是寄存器且 SCCP 推导出 CONST，则返回对应常量 operand；否则原样返回。
             if (!isReg(op)) return op;
             auto it = vals.find(op->getRegNum());
             if (it == vals.end()) return op;
@@ -380,6 +406,11 @@ namespace ME
 
         static void rewriteOperandsInInst(Instruction* inst, std::unordered_map<size_t, LatticeVal>& vals)
         {
+            // 改写阶段：把“使用点”上的寄存器替换为常量。
+            // 例如：
+            //   %t = icmp ...  (推导为 CONST 1)
+            //   br i1 %t, T, F
+            // 这里会把 %t 替换成 1，得到 br i1 1, T, F。
             auto rewrite = [&](Operand*& op) {
                 if (!isReg(op)) return;
                 op = resolveConstOp(op, vals);
@@ -499,7 +530,7 @@ namespace ME
             size_t keep = take ? t->lnum : f->lnum;
             size_t drop = take ? f->lnum : t->lnum;
 
-            // Never fold into an undefined label.
+            // 安全性：绝不把分支折叠到不存在的目标块，否则会生成非法 IR。
             if (!function.getBlock(keep)) return false;
 
             if (auto* dropBlock = function.getBlock(drop)) dropPhiIncomingFromPred(*dropBlock, bid);
@@ -507,7 +538,8 @@ namespace ME
             auto it = std::find(b.insts.begin(), b.insts.end(), term);
             if (it == b.insts.end()) return false;
 
-            // Replace but defer delete: old terminator may still be referenced in worklists.
+            // 替换终结指令，但延迟 delete：
+            // old 终结指令指针可能仍然存在于工作队列 / 反向 use 列表中，立即释放会产生悬空指针。
             *it = new BrUncondInst(getLabelOperand(keep));
             trash.push_back(term);
             return true;
@@ -520,11 +552,14 @@ namespace ME
         auto* cfg = Analysis::AM.get<Analysis::CFG>(function);
         if (!cfg) return;
 
-        // Instructions removed/replaced during the pass are deleted at the end to avoid
-        // dangling pointers in use-lists / worklists.
+        // 统一延迟释放在 pass 过程中“被替换/被移除”的指令，避免：
+        // - worklist 里还存着旧指针
+        // - users 反向 use-list 里还引用旧指针
+        // 从而导致悬空指针/野指针。
         std::vector<Instruction*> trash;
 
-        // Instruction -> parent block id mapping (used to filter unreachable evaluation).
+        // Instruction -> parent block id 映射：
+        // 用于在 eval 时快速判断“该指令所在块是否可达”，不可达块的指令必须跳过。
         std::unordered_map<Instruction*, size_t> inst2block;
         inst2block.reserve(function.blocks.size() * 64);
         for (auto& [bid, b] : function.blocks)
@@ -539,9 +574,9 @@ namespace ME
         std::unordered_map<size_t, LatticeVal> vals;
         vals.reserve(function.getMaxReg() + 1);
 
-        // Function arguments have no defining instruction in the body.
-        // Treat them as overdefined (unknown at compile-time), otherwise they stay UNDEF and
-        // can incorrectly collapse expressions (e.g., meet(UNDEF, CONST) => CONST).
+        // 函数参数在函数体内没有“定义指令”，如果保持 UNDEF，会导致错误的常量收敛：
+        // 例如 meet(UNDEF, CONST) 会得到 CONST，看起来像“参数是常量”，这是不对的。
+        // 因此把参数直接设为 OVERDEF（编译期未知）。
         if (function.funcDef)
         {
             for (auto& [t, op] : function.funcDef->argRegs)
@@ -552,7 +587,8 @@ namespace ME
             }
         }
 
-        // Reachable blocks (by SCCP reasoning).
+        // reachable：SCCP 推导出的“可执行基本块集合”（可达块集合）。
+        // 注意：这不是 CFG 静态可达性，而是会被常量分支收缩后的“条件可达性”。
         std::unordered_set<size_t> reachable;
         reachable.reserve(function.blocks.size());
 
@@ -562,6 +598,8 @@ namespace ME
         auto enqueuePhiOfBlock = [&](size_t bid) {
             auto it = function.blocks.find(bid);
             if (it == function.blocks.end()) return;
+            // 当某条“可执行边”新出现时，后继块的 phi 可能需要重新合并：
+            // 因为 phi 只合并来自 reachable 前驱的 incoming。
             for (auto* inst : it->second->insts)
             {
                 if (inst->opcode != Operator::PHI) break;
@@ -572,13 +610,17 @@ namespace ME
         auto markBlock = [&](size_t bid) {
             if (reachable.insert(bid).second)
             {
+                // 该块第一次变为 reachable：把它放入 blockWork，
+                // 后续会把块内指令入队并处理终结指令。
                 blockWork.push_back(bid);
             }
         };
 
+        // 约定：入口块 id 为 0。
         markBlock(0);
 
-        // Precompute preds set from current CFG.
+        // 从当前 CFG 预计算 preds：preds[b] = 所有前驱块 id。
+        // evalPhi 时用于校验 incoming 的 label 确实是前驱，避免不一致 CFG 干扰。
         std::unordered_map<size_t, std::unordered_set<size_t>> preds;
         for (size_t b = 0; b < cfg->invG_id.size(); ++b)
         {
@@ -610,7 +652,8 @@ namespace ME
             Operand* def = defRegOperand(inst);
             if (!def || !isReg(def))
             {
-                // Still may drive reachability if it's a terminator.
+                // 没有定义寄存器的指令（如 store/ret/br 等）不参与值域更新。
+                // 其中终结指令的可达性推理由 processTerminator 单独负责。
                 return;
             }
             size_t reg = def->getRegNum();
@@ -649,7 +692,8 @@ namespace ME
                 case Operator::FCMP:
                 case Operator::ALLOCA:
                 {
-                    // Conservative: treat as overdefined.
+                    // 保守策略：涉及内存/副作用/类型复杂的指令，统一当作 OVERDEF。
+                    // 这样保证正确性优先，不会因为缺少别名分析等信息而“错把非常量当常量”。
                     updateVal(reg, {LatticeKind::OVERDEF, nullptr});
                     break;
                 }
@@ -674,11 +718,12 @@ namespace ME
             if (term->opcode == Operator::BR_COND)
             {
                 auto* br = static_cast<BrCondInst*>(term);
-                // Try fold condition.
+                // 尝试读取分支条件的 lattice：如果已经是 CONST，就只认为其中一条边可执行。
                 LatticeVal cv = getVal(br->cond, vals);
                 if (auto ci = asI32Const(cv))
                 {
-                    // non-zero => true
+                    // 约定：i1/i32 条件统一用 i32 0/非0 表示布尔。
+                    // 非 0 => true
                     size_t keep = 0;
                     auto* t = dynamic_cast<LabelOperand*>(br->trueTar);
                     auto* f = dynamic_cast<LabelOperand*>(br->falseTar);
@@ -692,16 +737,16 @@ namespace ME
                         keep = f->lnum;
                     }
 
-                    // SCCP analysis phase: only mark the executable edge.
-                    // Do NOT mutate IR here (the condition can later become OVERDEF when new
-                    // predecessors become reachable, e.g., at loop headers).
+                    // SCCP 分析迭代阶段：只标记“可执行边”，不修改 IR。
+                    // 原因：在循环头等位置，phi 初期可能暂时推出 CONST，但随着回边变为 reachable，
+                    // phi 合并后又可能变成 OVERDEF。如果过早改 CFG，会导致错误收敛甚至生成非法 IR。
                     markBlock(keep);
-                    // New executable edge bid -> keep
+                    // 出现了新的可执行边 bid -> keep，后继块的 phi 需要重新合并
                     enqueuePhiOfBlock(keep);
                     return;
                 }
 
-                // Unknown => both reachable.
+                // 条件未知（UNDEF/OVERDEF）：两条边都可能走到，因此都标记 reachable。
                 if (auto* t = dynamic_cast<LabelOperand*>(br->trueTar))
                 {
                     markBlock(t->lnum);
@@ -716,7 +761,9 @@ namespace ME
             }
         };
 
-        // Main loop.
+        // 主循环（不动点迭代）：
+        // - blockWork：新变可达的块（把块内指令入队 + 处理终结指令扩展可达性）
+        // - instWork：需要重新评估的指令（寄存器格值变化触发 users 入队；phi/终结指令会反复处理）
         while (!blockWork.empty() || !instWork.empty())
         {
             while (!blockWork.empty())
@@ -728,7 +775,8 @@ namespace ME
                 if (it == function.blocks.end()) continue;
                 Block& b = *it->second;
 
-                // Enqueue all instructions in newly-reachable block.
+                // 该块第一次变为 reachable：把块内所有指令入 instWork。
+                // 不可达块的指令不参与推理；只有变可达后才有“运行时意义”。
                 for (auto* inst : b.insts) instWork.push_back(inst);
 
                 processTerminator(bid, b);
@@ -743,8 +791,9 @@ namespace ME
                 size_t bid = it->second;
                 if (reachable.find(bid) == reachable.end()) continue;
 
-                // Terminators can become foldable only after their condition becomes CONST.
-                // They are in the use-list, so make sure we reprocess the *current* terminator.
+                // 终结指令需要特殊处理：
+                // - br_cond 的 cond 可能在后续变成 CONST，从而收缩可达边
+                // - 由于终结指令也会出现在 users 列表里，这里要保证重处理的是“当前块当前的终结指令”
                 if (inst->isTerminator())
                 {
                     auto bit = function.blocks.find(bid);
@@ -756,22 +805,23 @@ namespace ME
             }
         }
 
-        // Rewrite operands with discovered constants.
+        // 改写：把所有可确定为常量的寄存器使用点替换为立即数。
         for (auto& [bid, b] : function.blocks)
         {
             (void)bid;
             for (auto* inst : b->insts) rewriteOperandsInInst(inst, vals);
         }
 
-        // After rewriting, some branch conditions may have become immediates (e.g. %cond -> 1),
-        // so do a final local fold pass before removing unreachable blocks.
+        // 最终折叠：改写后，一些 br_cond 的 cond 可能变成立即数（例如 %cond -> 1），
+        // 此时可以安全地把 br_cond 折叠成 br_uncond。
+        // 注意：这里是“收敛之后的最终改写阶段”，不会影响 SCCP 的分析正确性。
         for (auto& [bid, b] : function.blocks)
         {
             (void)bid;
             foldConstBrInBlock(function, bid, *b, trash);
         }
 
-        // Folding edges can make some phi incomings stale; keep phi consistent.
+        // 分支折叠后，phi incoming 可能出现“指向不存在块”的脏项，做一次一致性清理。
         cleanupPhiIncoming(function);
 
         for (auto* inst : trash) delete inst;

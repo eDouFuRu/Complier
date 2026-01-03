@@ -50,8 +50,8 @@ br i1 %cond, label %TrueBB, label %FalseBB
 - 如果 SCCP 能推理出 `%cond` 是常量（比如永远为 1 或永远为 0），那么**CFG 上其实只有一条边是可达的**。
 
 在本实现里：
-- “分析阶段”只做可达性标记（不改 IR），见 `processTerminator`：[`sccp.cpp#L630`](../middleend/pass/sccp.cpp#L630)
-- “最终改写阶段”才把 `br i1 1/0` 折叠成无条件跳转，见 `foldConstBrInBlock`：[`sccp.cpp#L486`](../middleend/pass/sccp.cpp#L486)
+- “分析阶段”只做可达性标记（不改 IR），见 `processTerminator`：[`sccp.cpp#L704`](../middleend/pass/sccp.cpp#L704)
+- “最终改写阶段”才把 `br i1 1/0` 折叠成无条件跳转，见 `foldConstBrInBlock`：[`sccp.cpp#L517`](../middleend/pass/sccp.cpp#L517)
 
 ### 0.3 `phi` 指令是什么？（SSA 里“从哪个前驱来就选哪个值”）
 
@@ -92,7 +92,7 @@ use(x);
 - 如果某个前驱边根本不可达，那一项在运行时永远不会被选中
 - 因此在做常量合并（meet）时，应该忽略这项
 
-本实现中 `phi` 的求值规则在 `evalPhi`：[`sccp.cpp#L196`](../middleend/pass/sccp.cpp#L196)
+本实现中 `phi` 的求值规则在 `evalPhi`：[`sccp.cpp#L210`](../middleend/pass/sccp.cpp#L210)
 
 ### 0.4 SCCP 是什么？目的是什么？
 
@@ -130,7 +130,7 @@ SCCP 同时维护两类信息，并通过 worklist 迭代到不动点：
 - 值域信息的变化会影响分支可达性（`br` 的 cond 变常量）
 - 可达性的变化会影响 `phi` 合并（忽略不可达前驱）
 
-在本实现中，worklist 主循环在 `SCCPPass::runOnFunction` 附近：[`sccp.cpp#L518`](../middleend/pass/sccp.cpp#L518)
+在本实现中，worklist 主循环在 `SCCPPass::runOnFunction` 附近：[`sccp.cpp#L550`](../middleend/pass/sccp.cpp#L550)
 
 ### 0.6 你贴的伪代码逐行讲解（worklist 为什么这么写）
 
@@ -200,25 +200,25 @@ while blockWork 非空 或 instWork 非空:
 - 这就是“稀疏（sparse）”的来源：只重算真正受影响的地方。
 
 对应实现里：
-- users 构建：`buildUseLists`：[`sccp.cpp#L217`](../middleend/pass/sccp.cpp#L217)
-- `phi` 求值：`evalPhi`：[`sccp.cpp#L196`](../middleend/pass/sccp.cpp#L196)
-- terminator 推理：`processTerminator`：[`sccp.cpp#L630`](../middleend/pass/sccp.cpp#L630)
+- users 构建：`buildUseLists`：[`sccp.cpp#L233`](../middleend/pass/sccp.cpp#L233)
+- `phi` 求值：`evalPhi`：[`sccp.cpp#L210`](../middleend/pass/sccp.cpp#L210)
+- terminator 推理：`processTerminator`：[`sccp.cpp#L704`](../middleend/pass/sccp.cpp#L704)
 
 ---
 
 ## 0.7 代码快速跳转（答辩时用）
 
-- `LatticeKind / LatticeVal`：[`sccp.cpp#L35`](../middleend/pass/sccp.cpp#L35)
-- `latticeEq`：[`sccp.cpp#L49`](../middleend/pass/sccp.cpp#L49)
-- `meet`：[`sccp.cpp#L57`](../middleend/pass/sccp.cpp#L57)
-- `getVal`：[`sccp.cpp#L67`](../middleend/pass/sccp.cpp#L67)
-- `evalArithmetic`：[`sccp.cpp#L111`](../middleend/pass/sccp.cpp#L111)
-- `evalIcmp`：[`sccp.cpp#L162`](../middleend/pass/sccp.cpp#L162)
-- `evalPhi`：[`sccp.cpp#L196`](../middleend/pass/sccp.cpp#L196)
-- `buildUseLists`：[`sccp.cpp#L217`](../middleend/pass/sccp.cpp#L217)
-- `rewriteOperandsInInst`：[`sccp.cpp#L381`](../middleend/pass/sccp.cpp#L381)
-- `foldConstBrInBlock`：[`sccp.cpp#L486`](../middleend/pass/sccp.cpp#L486)
-- 主入口 `SCCPPass::runOnFunction`：[`sccp.cpp#L518`](../middleend/pass/sccp.cpp#L518)
+- `LatticeKind / LatticeVal`：[`sccp.cpp#L41`](../middleend/pass/sccp.cpp#L41)
+- `latticeEq`：[`sccp.cpp#L58`](../middleend/pass/sccp.cpp#L58)
+- `meet`：[`sccp.cpp#L67`](../middleend/pass/sccp.cpp#L67)
+- `getVal`：[`sccp.cpp#L77`](../middleend/pass/sccp.cpp#L77)
+- `evalArithmetic`：[`sccp.cpp#L122`](../middleend/pass/sccp.cpp#L122)
+- `evalIcmp`：[`sccp.cpp#L176`](../middleend/pass/sccp.cpp#L176)
+- `evalPhi`：[`sccp.cpp#L210`](../middleend/pass/sccp.cpp#L210)
+- `buildUseLists`：[`sccp.cpp#L233`](../middleend/pass/sccp.cpp#L233)
+- `rewriteOperandsInInst`：[`sccp.cpp#L407`](../middleend/pass/sccp.cpp#L407)
+- `foldConstBrInBlock`：[`sccp.cpp#L517`](../middleend/pass/sccp.cpp#L517)
+- 主入口 `SCCPPass::runOnFunction`：[`sccp.cpp#L550`](../middleend/pass/sccp.cpp#L550)
 - Pass 声明 `SCCPPass`：[`sccp.h#L10`](../middleend/pass/sccp.h#L10)
 
 ---
@@ -268,7 +268,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `enum class LatticeKind / struct LatticeVal`：[`sccp.cpp#L35`](../middleend/pass/sccp.cpp#L35)
+- `enum class LatticeKind / struct LatticeVal`：[`sccp.cpp#L41`](../middleend/pass/sccp.cpp#L41)
 
 ### 2.2 meet（合并）
 
@@ -284,7 +284,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `meet(...)`：[`sccp.cpp#L57`](../middleend/pass/sccp.cpp#L57)
+- `meet(...)`：[`sccp.cpp#L67`](../middleend/pass/sccp.cpp#L67)
 
 ### 2.3 users（使用点索引 / 反向 use-list）
 
@@ -296,7 +296,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `buildUseLists(...)`：[`sccp.cpp#L217`](../middleend/pass/sccp.cpp#L217)
+- `buildUseLists(...)`：[`sccp.cpp#L233`](../middleend/pass/sccp.cpp#L233)
 
 ### 2.4 reachable（可达块集合）与 preds（前驱集合）
 
@@ -310,6 +310,129 @@ while blockWork 非空 或 instWork 非空:
 ---
 
 ## 3. 工作队列算法（总体流程）
+
+## 3.1 实现流程（按代码一步步走一遍）
+
+这一小节专门回答“代码到底是怎么跑起来的”。你可以把它当成 `SCCPPass::runOnFunction` 的逐段导读。
+
+对应入口：[`sccp.cpp#L550`](../middleend/pass/sccp.cpp#L550)
+
+### 第 0 步：拿 CFG 分析结果（为 preds / 可达性推理做准备）
+
+- SCCP 需要知道每个块的前驱集合，用于 `phi` 的合并与校验（只合并可达前驱）。
+- 本实现通过分析管理器获取 CFG：[`sccp.cpp#L552`](../middleend/pass/sccp.cpp#L552)
+- 然后把 `cfg->invG_id` 转成 `preds` 集合：[`sccp.cpp#L622`](../middleend/pass/sccp.cpp#L622)
+
+### 第 1 步：构建两张“索引表”（为稀疏更新做准备）
+
+1）`inst2block`：指令 -> 所属块 id
+
+- 目的：从 worklist 弹出指令时，能立刻判断“这条指令所在块是否 reachable”。
+- 对应代码：[`sccp.cpp#L563`](../middleend/pass/sccp.cpp#L563)
+
+2）`users`：寄存器 -> 使用它的所有指令（反向 use-list）
+
+- 目的：当某个寄存器 lattice 变化时，只把受影响的指令入队（这就是“稀疏 sparse”）。
+- 构建：`buildUseLists(...)`：[`sccp.cpp#L233`](../middleend/pass/sccp.cpp#L233)
+- 在 `runOnFunction` 中调用：[`sccp.cpp#L572`](../middleend/pass/sccp.cpp#L572)
+
+### 第 2 步：初始化 lattice（避免“把未知当常量”的错误）
+
+- `vals[reg]` 保存每个 SSA 寄存器的格值（`UNDEF/CONST/OVERDEF`）。
+- 关键点：函数参数在函数体内没有定义指令，如果一直保持 `UNDEF`，可能导致错误地收敛成 `CONST`。
+- 因此本实现把所有参数初始化为 `OVERDEF`（编译期未知）：[`sccp.cpp#L578`](../middleend/pass/sccp.cpp#L578)
+
+### 第 3 步：初始化 reachable 与两条 worklist
+
+SCCP 同时维护：
+
+- `reachable`：当前推导出的“可执行块集合”（条件可达性）
+- `blockWork`：刚刚变为 reachable 的块（要把块内指令入队、并处理终结指令扩展可达性）
+- `instWork`：需要重新评估的指令（由 users/phi/块内入队触发）
+
+对应代码：
+
+- `reachable` 与队列创建：[`sccp.cpp#L590`](../middleend/pass/sccp.cpp#L590)
+- `enqueuePhiOfBlock`：当出现新可执行边时，后继块的 `phi` 需要重算：[`sccp.cpp#L598`](../middleend/pass/sccp.cpp#L598)
+- `markBlock`：块第一次变可达就进 `blockWork`：[`sccp.cpp#L610`](../middleend/pass/sccp.cpp#L610)
+- 入口块（约定 id=0）标记可达：[`sccp.cpp#L620`](../middleend/pass/sccp.cpp#L620)
+
+### 第 4 步：定义“格值更新的传播规则”（updateVal / enqueueUsers）
+
+这是 SCCP 传播的“发动机”：
+
+- `enqueueUsers(reg)`：把使用 reg 的所有指令入 `instWork`：[`sccp.cpp#L630`](../middleend/pass/sccp.cpp#L630)
+- `updateVal(reg, nv)`：若 reg 的 lattice 发生变化，就写回并触发 `enqueueUsers`：[`sccp.cpp#L636`](../middleend/pass/sccp.cpp#L636)
+
+直觉：
+- 一条指令的结果变“更确定”或“更不确定”，所有依赖它的指令都需要重算。
+- 但只重算 users，而不是全函数扫描，这就是稀疏。
+
+### 第 5 步：定义两类核心处理器：evalInst（算值）+ processTerminator（推可达性）
+
+1）`evalInst(inst, bid)`：对普通指令求值，更新 def 寄存器的 lattice
+
+- 入口：[`sccp.cpp#L651`](../middleend/pass/sccp.cpp#L651)
+- 常见分支：
+  - 二元运算折叠：`evalArithmetic`：[`sccp.cpp#L122`](../middleend/pass/sccp.cpp#L122)
+  - 比较折叠：`evalIcmp`：[`sccp.cpp#L176`](../middleend/pass/sccp.cpp#L176)
+  - `phi` 合并（只看可达前驱）：`evalPhi`：[`sccp.cpp#L210`](../middleend/pass/sccp.cpp#L210)
+
+2）`processTerminator(bid, block)`：只做“可执行边/块”标记，不改 IR
+
+- 入口：[`sccp.cpp#L704`](../middleend/pass/sccp.cpp#L704)
+- `br_uncond`：直接标记目标块可达，并触发后继 `phi`：见同段代码
+- `br_cond`：
+  - 若 cond 已经是常量：只标记其中一条边可达
+  - 若 cond 不确定：两条边都标记可达
+- 重要取舍：分析阶段只标记，不改 IR（避免循环头暂态常量导致错误 CFG 修改）。
+
+### 第 6 步：worklist 主循环（求不动点）
+
+主循环位置：[`sccp.cpp#L767`](../middleend/pass/sccp.cpp#L767)
+
+整体逻辑与本文前面的伪代码一致：
+
+1）先清空 `blockWork`
+
+- 弹出一个新可达块
+- 将该块内所有指令入 `instWork`
+- 立刻处理该块终结指令（扩展可达块/可执行边）
+
+2）再处理 `instWork`
+
+- 弹出一条指令，先用 `inst2block` 找到它所属块，并检查该块是否 reachable
+- 若是终结指令：重处理该块当前终结指令（因为 cond 可能刚变成常量）
+- 否则：走 `evalInst` 更新格值；若更新触发 `updateVal`，会自动把 users 入队
+
+直到两个队列都空为止，达到不动点。
+
+### 第 7 步：收敛后才做 IR 改写（Rewrite + 最终折叠）
+
+这一步开始真正“改 IR”，目的不是继续推理，而是把推理结果落地：
+
+1）Rewrite：把能确定为常量的寄存器操作数替换为立即数
+
+- 例如把 `br i1 %cond, T, F` 改成 `br i1 1, T, F`
+- 遍历调用：[`sccp.cpp#L808`](../middleend/pass/sccp.cpp#L808)
+- 单指令改写逻辑：`rewriteOperandsInInst`：[`sccp.cpp#L407`](../middleend/pass/sccp.cpp#L407)
+
+2）最终折叠：把 `br i1 1/0` 折叠成 `br label %Keep`
+
+- 对应函数：`foldConstBrInBlock`：[`sccp.cpp#L517`](../middleend/pass/sccp.cpp#L517)
+- 在 `runOnFunction` 中遍历所有块执行：[`sccp.cpp#L818`](../middleend/pass/sccp.cpp#L818)
+
+### 第 8 步：一致性清理 + 延迟释放 + 失效分析缓存
+
+- `phi` incoming 清理：防止出现“指向已不存在块的 label”这类脏项：
+  - `cleanupPhiIncoming`：[`sccp.cpp#L363`](../middleend/pass/sccp.cpp#L363)
+  - 调用点：[`sccp.cpp#L825`](../middleend/pass/sccp.cpp#L825)
+- 延迟释放被替换的旧指令（避免 worklist/users 中的旧指针悬空）：[`sccp.cpp#L827`](../middleend/pass/sccp.cpp#L827)
+- 最后让分析缓存失效（CFG 等分析结果需要重新计算）：[`sccp.cpp#L829`](../middleend/pass/sccp.cpp#L829)
+
+---
+
+补充：你问过“死定义怎么删”。本 SCCP 不直接删除死定义；SCCP 的输出（常量化/分支折叠/不可达边收缩）会让后续的 ADCE、RemoveUnreachable 更容易把死代码清掉。
 
 本实现使用两条队列：
 
@@ -344,8 +467,8 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- 主循环 worklist：[`sccp.cpp#L659`](../middleend/pass/sccp.cpp#L659)
-- `processTerminator(...)`：[`sccp.cpp#L630`](../middleend/pass/sccp.cpp#L630)
+- 主循环 worklist：[`sccp.cpp#L767`](../middleend/pass/sccp.cpp#L767)
+- `processTerminator(...)`：[`sccp.cpp#L704`](../middleend/pass/sccp.cpp#L704)
 
 ---
 
@@ -364,7 +487,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `evalArithmetic(...)`：[`sccp.cpp#L111`](../middleend/pass/sccp.cpp#L111)
+- `evalArithmetic(...)`：[`sccp.cpp#L122`](../middleend/pass/sccp.cpp#L122)
 
 ### 4.2 比较（ICMP）
 
@@ -372,7 +495,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `evalIcmp(...)`：[`sccp.cpp#L162`](../middleend/pass/sccp.cpp#L162)
+- `evalIcmp(...)`：[`sccp.cpp#L176`](../middleend/pass/sccp.cpp#L176)
 
 ### 4.3 ZEXT
 
@@ -385,7 +508,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `evalPhi(...)`：[`sccp.cpp#L196`](../middleend/pass/sccp.cpp#L196)
+- `evalPhi(...)`：[`sccp.cpp#L210`](../middleend/pass/sccp.cpp#L210)
 
 ### 4.5 LOAD / CALL / GEP / ALLOCA / FCMP / 类型转换等
 
@@ -424,7 +547,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `processTerminator(...)`（分析阶段只标记可达，不改 IR）：[`sccp.cpp#L630`](../middleend/pass/sccp.cpp#L630)
+- `processTerminator(...)`（分析阶段只标记可达，不改 IR）：[`sccp.cpp#L704`](../middleend/pass/sccp.cpp#L704)
 
 ---
 
@@ -440,7 +563,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `rewriteOperandsInInst(...)`：[`sccp.cpp#L381`](../middleend/pass/sccp.cpp#L381)
+- `rewriteOperandsInInst(...)`：[`sccp.cpp#L407`](../middleend/pass/sccp.cpp#L407)
 
 ### 6.2 Final Fold：把常量条件分支折叠为无条件分支
 
@@ -455,7 +578,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `foldConstBrInBlock(...)`：[`sccp.cpp#L486`](../middleend/pass/sccp.cpp#L486)
+- `foldConstBrInBlock(...)`：[`sccp.cpp#L517`](../middleend/pass/sccp.cpp#L517)
 
 ### 6.3 PHI incoming 清理
 
@@ -465,7 +588,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- `cleanupPhiIncoming(...)`：[`sccp.cpp#L342`](../middleend/pass/sccp.cpp#L342)
+- `cleanupPhiIncoming(...)`：[`sccp.cpp#L363`](../middleend/pass/sccp.cpp#L363)
 
 （注：最终的“删不可达块”仍由流水线中的 `RemoveUnreachablePass` 完成。）
 
@@ -487,7 +610,7 @@ while blockWork 非空 或 instWork 非空:
 
 对应代码：
 
-- SCCP pass 入口：[`sccp.cpp#L518`](../middleend/pass/sccp.cpp#L518)
+- SCCP pass 入口：[`sccp.cpp#L550`](../middleend/pass/sccp.cpp#L550)
 - Pass 声明：[`sccp.h#L10`](../middleend/pass/sccp.h#L10)
 
 为什么 SCCP 放在 mem2reg 之后？
