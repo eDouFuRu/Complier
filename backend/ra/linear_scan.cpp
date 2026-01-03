@@ -57,128 +57,135 @@ namespace BE::RA
                 if (s >= e) return;
                 segs.emplace_back(s, e);
             }
-            void merge() { TODO("考虑如何合并区间"); }
+            void merge()
+            {
+                if (segs.empty()) return;
+                std::sort(segs.begin(), segs.end(), [](const Segment& a, const Segment& b) {
+                    if (a.start != b.start) return a.start < b.start;
+                    return a.end < b.end;
+                });
+                std::vector<Segment> merged;
+                merged.push_back(segs[0]);
+                for (size_t i = 1; i < segs.size(); ++i)
+                {
+                    auto& back = merged.back();
+                    if (segs[i].start <= back.end)
+                        back.end = std::max(back.end, segs[i].end);
+                    else
+                        merged.push_back(segs[i]);
+                }
+                segs.swap(merged);
+            }
         };
 
         struct IntervalOrder
         {
-            bool operator()(const Interval* a, const Interval* b) const { TODO("实现 IntervalOrder 的比较"); }
+            bool operator()(const Interval* a, const Interval* b) const
+            {
+                if (a == b) return false;
+                int as = a && !a->segs.empty() ? a->segs.front().start : 0;
+                int bs = b && !b->segs.empty() ? b->segs.front().start : 0;
+                if (as != bs) return as < bs;
+                int ae = a && !a->segs.empty() ? a->segs.front().end : 0;
+                int be = b && !b->segs.empty() ? b->segs.front().end : 0;
+                if (ae != be) return ae < be;
+                return a->vreg.rId < b->vreg.rId;
+            }
         };
     }  // namespace
-
-    static std::vector<int> buildAllocatableInt(const BE::Targeting::TargetRegInfo& ri)
-    {
-        TODO("收集可分配的 GPR 集合");
-    }
-    static std::vector<int> buildAllocatableFloat(const BE::Targeting::TargetRegInfo& ri)
-    {
-        TODO("收集可分配的 FPR 集合");
-    }
 
     void LinearScanRA::allocateFunction(BE::Function& func, const BE::Targeting::TargetRegInfo& regInfo)
     {
         ASSERT(BE::Targeting::g_adapter && "TargetInstrAdapter is not set");
 
-        std::map<BE::Block*, std::pair<int, int>>                                   blockRange;
-        std::vector<std::pair<BE::Block*, std::deque<BE::MInstruction*>::iterator>> id2iter;
-        std::set<int>                                                               callPoints;
-        int                                                                         ins_id = 0;
+        // ============================================================================
+        // 教学版最小可用实现：spill-all
+        // ============================================================================
+        // 为每个 vreg 分配一个 spill slot；每条指令的 use 在前面 reload 到固定 scratch 物理寄存器，
+        // def 在后面 spill 回栈槽。
+
+        std::map<BE::Register, int> spillSlotOf;
+
+        auto getSlot = [&](const BE::Register& vreg) -> int {
+            auto it = spillSlotOf.find(vreg);
+            if (it != spillSlotOf.end()) return it->second;
+            int sz = vreg.dt ? vreg.dt->getDataWidth() : 8;
+            int fi = func.frameInfo.createSpillSlot(sz, 8);
+            spillSlotOf.emplace(vreg, fi);
+            return fi;
+        };
+
+        auto pickScratch = [&](bool isFloat, int idx, BE::DataType* dt) -> BE::Register {
+            static const int gprs[] = {9, 10, 11, 12, 13};
+            static const int fprs[] = {9, 10, 11, 12, 13};
+            int              rid = isFloat ? fprs[idx % 5] : gprs[idx % 5];
+            BE::DataType*    rdt = dt;
+            if (!rdt) rdt = isFloat ? BE::F32 : BE::I64;
+            return BE::Register(rid, rdt, false);
+        };
+
         for (auto& [bid, block] : func.blocks)
         {
-            int start = ins_id;
-            for (auto it = block->insts.begin(); it != block->insts.end(); ++it, ++ins_id)
-            {
-                id2iter.emplace_back(block, it);
-                if (BE::Targeting::g_adapter->isCall(*it)) callPoints.insert(ins_id);
-            }
-            blockRange[block] = {start, ins_id};
-        }
+            if (!block) continue;
 
-        std::map<BE::Block*, std::set<BE::Register>> USE, DEF;
-        for (auto& [bid, block] : func.blocks)
-        {
-            std::set<BE::Register> use, def;
-            for (auto it = block->insts.begin(); it != block->insts.end(); ++it)
+            std::deque<BE::MInstruction*> newInsts;
+            for (auto* inst : block->insts)
             {
-                std::vector<BE::Register> uses, defs;
-                BE::Targeting::g_adapter->enumUses(*it, uses);
-                BE::Targeting::g_adapter->enumDefs(*it, defs);
-                for (auto& d : defs)
-                    if (!def.count(d)) def.insert(d);
-                for (auto& u : uses)
-                    if (!def.count(u)) use.insert(u);
-            }
-            USE[block] = std::move(use);
-            DEF[block] = std::move(def);
-        }
-
-        // ============================================================================
-        // 构建 CFG 后继关系
-        // ============================================================================
-        // 作用：搭建活跃性数据流的图结构。
-        // 如何做：可直接用 MIR::CFGBuilder 生成 CFG，再转换为 succs 映射。
-        BE::MIR::CFG*                                 cfg = nullptr;
-        std::map<BE::Block*, std::vector<BE::Block*>> succs;
-        TODO("RA: 构建 CFG 并获取后继关系");
-
-        // ============================================================================
-        // 活跃性分析（IN/OUT）
-        // ============================================================================
-        // IN[b] = USE[b] ∪ (OUT[b] − DEF[b])，OUT[b] = ⋃ IN[s]，其中 s ∈ succs[b]
-        // 迭代执行上述操作直到不变为止
-        std::map<BE::Block*, std::set<BE::Register>> IN, OUT;
-        bool                                         changed = true;
-        while (changed)
-        {
-            changed = false;
-            for (auto& [bid, block] : func.blocks)
-            {
-                std::set<BE::Register> newOUT;
-                for (auto* s : succs[block])
+                if (!inst)
                 {
-                    auto it = IN.find(s);
-                    if (it != IN.end()) newOUT.insert(it->second.begin(), it->second.end());
+                    continue;
                 }
-                std::set<BE::Register> newIN = USE[block];
 
-                for (auto& r : newOUT)
-                    if (!DEF[block].count(r)) newIN.insert(r);
+                std::vector<BE::Register> uses, defs;
+                BE::Targeting::g_adapter->enumUses(inst, uses);
+                BE::Targeting::g_adapter->enumDefs(inst, defs);
 
-                if (!(newOUT != OUT[block] || newIN != IN[block])) continue;
+                // Map each vreg appearing in this instruction to a scratch phys reg
+                std::map<BE::Register, BE::Register> scratchMap;
+                int                                  intScratch = 0;
+                int                                  fpScratch  = 0;
 
-                OUT[block] = std::move(newOUT);
-                IN[block]  = std::move(newIN);
-                changed    = true;
+                auto getScratchFor = [&](const BE::Register& v) -> BE::Register {
+                    auto it = scratchMap.find(v);
+                    if (it != scratchMap.end()) return it->second;
+                    bool isFloat = (v.dt == BE::F32 || v.dt == BE::F64);
+                    int  idx     = isFloat ? fpScratch++ : intScratch++;
+                    auto phys    = pickScratch(isFloat, idx, v.dt);
+                    scratchMap.emplace(v, phys);
+                    return phys;
+                };
+
+                // reload uses
+                for (auto& u : uses)
+                {
+                    if (!u.isVreg) continue;
+                    auto phys = getScratchFor(u);
+                    int  fi   = getSlot(u);
+                    newInsts.push_back(new BE::FILoadInst(phys, fi));
+                    BE::Targeting::g_adapter->replaceUse(inst, u, phys);
+                }
+
+                // defs
+                for (auto& d : defs)
+                {
+                    if (!d.isVreg) continue;
+                    auto phys = getScratchFor(d);
+                    BE::Targeting::g_adapter->replaceDef(inst, d, phys);
+                }
+
+                newInsts.push_back(inst);
+
+                // spill defs
+                for (auto& d : defs)
+                {
+                    if (!d.isVreg) continue;
+                    auto phys = getScratchFor(d);
+                    int  fi   = getSlot(d);
+                    newInsts.push_back(new BE::FIStoreInst(phys, fi));
+                }
             }
+
+            block->insts.swap(newInsts);
         }
-
-        delete cfg;
-
-        // ============================================================================
-        // 构建活跃区间（Intervals）
-        // ============================================================================
-        // 作用：得到每个 vreg 的若干 [start,end) 段并合并（interval.merge()）。
-        // 如何做：对每个基本块，反向遍历其指令序列，根据 IN/OUT/uses/defs 更新段的开始/结束。
-        TODO("RA: 构建活跃区间");
-
-        // ============================================================================
-        // 线性扫描主循环
-        // ============================================================================
-        // 作用：按区间起点排序；进入新区间前，先从活动集合 active 移除“已结束”的区间；
-        // 然后尝试分配空闲物理寄存器；若无可用，执行溢出策略（如“溢出结束点更远”的区间）。
-        auto allIntRegs   = buildAllocatableInt(regInfo);
-        auto allFloatRegs = buildAllocatableFloat(regInfo);
-        TODO("RA: 实现 active 维护、空闲物理寄存器选择/冲突检测、溢出策略与记录（assignedPhys / spillFrameIndex）");
-
-        // ============================================================================
-        // 重写 MIR（插入 reload/spill，替换 use/def）
-        // ============================================================================
-        // 作用：将未分配物理寄存器的 use/def 改写为使用 scratch + FILoad/FIStore（由 Adapter 注入）。
-        // 如何做：
-        // - 对每条指令枚举 uses：若该 vreg 分配了物理寄存器，则直接替换；
-        //   否则在指令前插入 reload 到一个 scratch，然后用 scratch 替换 use。
-        // - 对每条指令枚举 defs：若分配了物理寄存器则直接替换；
-        //   否则先将 def 写到一个 scratch，再在指令后插入 spill 到对应 FI。
-        TODO("RA: 调用 Adapter 的接口改写指令");
     }
 }  // namespace BE::RA

@@ -1,7 +1,10 @@
-#ifndef __BACKEND_TARGETS_RISCV64_ISEL_RV64_IR_ISEL_H__
-#define __BACKEND_TARGETS_RISCV64_ISEL_RV64_IR_ISEL_H__
+#ifndef __BACKEND_TARGETS_AARCH64_ISEL_AARCH64_IR_ISEL_H__
+#define __BACKEND_TARGETS_AARCH64_ISEL_AARCH64_IR_ISEL_H__
 
 #include <backend/isel/isel_base.h>
+
+#include <unordered_map>
+#include <unordered_set>
 
 /*
  * 注：当前目录下有 aarch64_dag_isel 与 aarch64_ir_isel 两份实现，它们的功能是一致的，你只需要选择其中一份来完成就行
@@ -48,7 +51,25 @@ namespace BE::AArch64
         ME::Module*                   ir_module_;
         BE::Targeting::BackendTarget* target_;
 
+        struct Ctx
+        {
+            BE::Function*                              curFunc  = nullptr;
+            BE::Block*                                 curBlock = nullptr;
+            std::unordered_map<size_t, BE::Register>    vregMap;
+            std::unordered_set<size_t>                  allocaPtrRegs;
+        } ctx_;
+
         void runImpl();
+
+        static BE::DataType* toBEType(ME::DataType t);
+        static int           dataTypeSize(BE::DataType* dt);
+
+        BE::Register getOrCreateVReg(size_t irRegId, BE::DataType* dt);
+        BE::Register getValueReg(ME::Operand* op, BE::DataType* dt);
+        BE::Register materializeStackAddress(size_t allocaPtrRegId);
+        void         emitLoadImmInt(BE::Block* block, const BE::Register& dst, int64_t imm);
+        void         emitLoadImmF32(BE::Block* block, const BE::Register& dst, float f);
+        void         emitAddImmOrReg(BE::Block* block, const BE::Register& dst, const BE::Register& base, int64_t off);
 
       public:
         void visit(ME::Module& module) override;
