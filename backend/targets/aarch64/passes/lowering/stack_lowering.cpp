@@ -45,6 +45,20 @@ namespace BE::AArch64::Passes::Lowering
         }
     }
 
+    // AArch64 ADD/SUB (immediate) 的编码约束：
+    //   imm 是 12-bit，无符号；并且允许可选的 << 12（即 imm * 4096）。
+    // 因此可编码的正偏移范围是：
+    //   - 0..4095
+    //   - 0..(4095<<12) 且必须是 4096 的倍数
+    // 像 16368 这种“既 >4095 又不是 4096 倍数”的值，`add x, sp, #16368` 会直接汇编报错。
+    static bool fitsAddSubImm(int off)
+    {
+        if (off < 0) return false;
+        if (off <= 4095) return true;
+        if ((off & 0xFFF) == 0 && (off >> 12) <= 4095) return true;
+        return false;
+    }
+
     static void lowerMoveInst(BE::Block* block, std::deque<BE::MInstruction*>::iterator& it)
     {
         using namespace BE::AArch64;
@@ -245,14 +259,32 @@ namespace BE::AArch64::Passes::Lowering
                             // materialize address: add dst, sp, #off
                             if (inst->operands.size() == 2)
                             {
-                                if (fitsUnsignedImm12(off))
+                                if (fitsAddSubImm(off))
                                 {
                                     inst->operands.push_back(new ImmeOperand(off));
                                 }
                                 else
                                 {
-                                    // Conservative: assume FI offset fits imm12 in testcases.
-                                    inst->operands.push_back(new ImmeOperand(off));
+                                    // Advanced 组会出现很大的栈对象（大数组/大量参数展开），
+                                    // 此时 `add dst, sp, #off` 可能因为立即数不可编码而触发
+                                    // “immediate out of range”。
+                                    // 解决：把 off materialize 到临时寄存器，再用寄存器形式 ADD。
+                                    // 这里用 x16/x17（IP0/IP1）作为 StackLowering 专用 temp，避免和 RA 冲突。
+                                    int tmpOffRid = 16;
+                                    if (auto* dst = dynamic_cast<RegOperand*>(inst->operands[0]))
+                                    {
+                                        if (static_cast<int>(dst->reg.rId) == tmpOffRid) tmpOffRid = 17;
+                                    }
+                                    BE::Register tmpOff(tmpOffRid, BE::I64, false);
+
+                                    std::deque<BE::MInstruction*> seq;
+                                    appendLoadImmInt(seq, tmpOff, off);
+                                    // 把序列插到当前指令前面；并把 ADD 的第三个操作数改为寄存器。
+                                    auto inserted = block->insts.insert(it, seq.begin(), seq.end());
+                                    it            = inserted;
+                                    std::advance(it, static_cast<long>(seq.size()));
+
+                                    inst->operands.push_back(new RegOperand(tmpOff));
                                 }
                             }
                         }
@@ -367,12 +399,12 @@ namespace BE::AArch64::Passes::Lowering
                     if (!rr) continue;
                     auto r = rr->reg;
 
-                    // desired 是 64-bit，但源是 32-bit：插入 uxtw。
+                    // desired 是 64-bit，但源是 32-bit：插入 sxtw（符号扩展）。
                     if (desired == BE::I64 && isInt32(r))
                     {
                         int tmpRid = pickTmpX(inst);
                         BE::Register tmpX(tmpRid, BE::I64, false);
-                        legalized.push_back(createInstr2(Operator::UXTW, new BE::RegOperand(tmpX), new BE::RegOperand(r)));
+                        legalized.push_back(createInstr2(Operator::SXTW, new BE::RegOperand(tmpX), new BE::RegOperand(r)));
 
                         delete inst->operands[i];
                         inst->operands[i] = new BE::RegOperand(tmpX);
@@ -432,9 +464,11 @@ namespace BE::AArch64::Passes::Lowering
                             //   2) 再执行 str w9, [x9]
                             // 结果 w9/x9 代表的“要存的值”被覆盖成地址，直接 WA。
                             //
-                            // 所以这里选用更“干净”的寄存器（优先 x14/x15；并避开数据寄存器）。
-                            int tmpBaseRid = 14;
-                            if (static_cast<int>(rt->reg.rId) == tmpBaseRid) tmpBaseRid = 15;
+                            // 所以这里选用“约定俗成的临时寄存器” x16/x17（IP0/IP1）：
+                            // - 它们是 caller-saved，且常用于过程内临时计算
+                            // - 更重要：把它们当作 StackLowering 的专用 temp，避免与 RA 分配到的寄存器冲突
+                            int tmpBaseRid = 16;
+                            if (static_cast<int>(rt->reg.rId) == tmpBaseRid) tmpBaseRid = 17;
                             BE::Register tmpBase(tmpBaseRid, BE::I64, false);
                             if (fitsUnsignedImm12(off))
                             {
@@ -443,8 +477,8 @@ namespace BE::AArch64::Passes::Lowering
                             }
                             else
                             {
-                                int tmpOffRid = (tmpBaseRid == 14) ? 15 : 14;
-                                if (static_cast<int>(rt->reg.rId) == tmpOffRid) tmpOffRid = 13;
+                                int tmpOffRid = (tmpBaseRid == 16) ? 17 : 16;
+                                if (static_cast<int>(rt->reg.rId) == tmpOffRid) tmpOffRid = 15;
                                 BE::Register tmpOff(tmpOffRid, BE::I64, false);
                                 appendLoadImmInt(newInsts, tmpOff, off);
                                 newInsts.push_back(

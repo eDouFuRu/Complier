@@ -41,6 +41,7 @@ namespace BE::AArch64
     X(MOVN, R, "movn")        \
     X(MOVK, R, "movk")        \
     X(UXTW, R2, "uxtw")       \
+    X(SXTW, R2, "sxtw")       \
     X(LA, R2, "la")           \
     X(CSET, R2, "cset")       \
     X(STP, P, "stp")          \
@@ -254,7 +255,10 @@ namespace BE::AArch64
         if (dst->dt->equal(src->dt))
             movop = Operator::MOV;
         else if (dst->dt->equal(I64) && src->dt->equal(I32))
-            movop = Operator::UXTW;
+            // 中文说明：SysY 的 int 是有符号 32 位。
+            // 当需要把 i32 值放进 64 位寄存器参与运算时，应当进行“符号扩展”（sxtw）。
+            // 只做 uxtw 会把负数扩成一个巨大的正数，Advanced 里容易导致 WA/越界/Segfault。
+            movop = Operator::SXTW;
         else
             TODO("Unsupported move operand types for %s to %s",
                 src->dt ? src->dt->toString().c_str() : "null",

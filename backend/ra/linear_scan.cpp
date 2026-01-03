@@ -99,7 +99,7 @@ namespace BE::RA
         ASSERT(BE::Targeting::g_adapter && "TargetInstrAdapter is not set");
 
         // ============================================================================
-        // 教学版最小可用实现：spill-all
+        // 最小正确实现：spill-all
         // ============================================================================
         // 为每个 vreg 分配一个 spill slot；每条指令的 use 在前面 reload 到固定 scratch 物理寄存器，
         // def 在后面 spill 回栈槽。
