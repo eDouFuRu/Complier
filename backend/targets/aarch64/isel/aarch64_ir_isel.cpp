@@ -767,26 +767,18 @@ namespace BE::AArch64
         {
             Register idxv = getValueReg(inst.idxs[i], BE::I64);
 
+            // LLVM GEP 语义要点（数组类型）：
+            // - dims 表示 pointee 的数组维度：[d0 x [d1 x ... dt]]
+            // - 第 0 个索引永远是在“指针层”对整个 pointee 做索引，步长是整个数组对象大小：prod(dims)
+            //   典型形式：getelementptr [N x T], ptr base, i32 idx
+            // - 后续索引依次在每一维内索引，步长是 prod(dims[i..])
             int64_t mulElems = 1;
-            if (nDims == 0)
+            if (nDims != 0)
             {
-                mulElems = 1;
-            }
-            else if (nIdxs == nDims + 1)
-            {
-                // 形态 1：包含 leading index
                 if (i == 0)
                     mulElems = prodFrom(0);
                 else if (i <= nDims)
                     mulElems = prodFrom(i);
-                else
-                    mulElems = 1;
-            }
-            else
-            {
-                // 形态 2：不包含 leading index（尽量按维度对齐）
-                if (i < nDims)
-                    mulElems = prodFrom(i + 1);
                 else
                     mulElems = 1;
             }
