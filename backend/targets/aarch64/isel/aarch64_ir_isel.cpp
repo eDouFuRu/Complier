@@ -729,45 +729,85 @@ namespace BE::AArch64
         }
         else { ERROR("Unsupported GEP base pointer"); }
 
-        // Compute linear index
+        // -----------------------------------------------------------------
+        // 计算 GEP 的线性偏移（以“元素个数”为单位），再乘以 elemSize 转成字节。
+        //
+        // 重要：inst.dims 表示 basePtr 指向的“数组类型”的维度信息，打印形式类似：
+        //   getelementptr [d0 x [d1 x ... dt]], ptr base, idxType idx0, idxType idx1, ...
+        //
+        // 在 LLVM 风格的 GEP 里，常见有两种索引形态：
+        //   1) idxs.size() == dims.size() + 1
+        //      - 例如局部数组 a[10][20]： idxs = {0, i, j}
+        //      - 例如形参 int a[][20]：   dims = {20}, idxs = {i, j}
+        //      这时第 0 个索引的步长应为 prod(dims)（整个数组对象的元素数），
+        //      后续索引步长依次为 prod(dims[k..])。
+        //
+        //   2) idxs.size() == dims.size()
+        //      - 某些情形下不带“leading 0”，此时步长从 prod(dims[1..]) 开始。
+        //
+        // 之前的实现把 stride 仅按 dims 计算为 {prod(dims[1..]), prod(dims[2..]), ...}
+        // 并直接与 idxs 的下标对齐，这会在 dims.size()==1 且 idxs.size()==2（形参二维数组）
+        // 时把 i 的步长错误当成 1，导致大量数组用例 WA/RE。
+        // -----------------------------------------------------------------
         int elemSize = dataTypeSize(toBEType(inst.dt));
+
         Register idxAcc = BE::getVReg(BE::I64);
         emitLoadImmInt(ctx_.curBlock, idxAcc, 0);
 
-        // Precompute strides for each dimension (row-major)
-        std::vector<int64_t> strides;
-        if (!inst.dims.empty())
-        {
-            strides.resize(inst.dims.size(), 1);
-            int64_t prod = 1;
-            for (int i = static_cast<int>(inst.dims.size()) - 1; i >= 0; --i)
-            {
-                strides[i] = prod;
-                prod *= inst.dims[i];
-            }
-        }
+        auto prodFrom = [&](size_t start) -> int64_t {
+            int64_t p = 1;
+            for (size_t k = start; k < inst.dims.size(); ++k) p *= static_cast<int64_t>(inst.dims[k]);
+            return p;
+        };
 
-        for (size_t i = 0; i < inst.idxs.size(); ++i)
+        const size_t nDims  = inst.dims.size();
+        const size_t nIdxs  = inst.idxs.size();
+
+        for (size_t i = 0; i < nIdxs; ++i)
         {
             Register idxv = getValueReg(inst.idxs[i], BE::I64);
-            int64_t  stride = 1;
-            if (!strides.empty() && i < strides.size()) stride = strides[i];
 
-            if (stride != 1)
+            int64_t mulElems = 1;
+            if (nDims == 0)
             {
-                Register strideReg = BE::getVReg(BE::I64);
-                emitLoadImmInt(ctx_.curBlock, strideReg, stride);
-                Register mul = BE::getVReg(BE::I64);
-                ctx_.curBlock->insts.push_back(createInstr3(Operator::MUL, new RegOperand(mul), new RegOperand(idxv), new RegOperand(strideReg)));
-                ctx_.curBlock->insts.push_back(createInstr3(Operator::ADD, new RegOperand(idxAcc), new RegOperand(idxAcc), new RegOperand(mul)));
+                mulElems = 1;
+            }
+            else if (nIdxs == nDims + 1)
+            {
+                // 形态 1：包含 leading index
+                if (i == 0)
+                    mulElems = prodFrom(0);
+                else if (i <= nDims)
+                    mulElems = prodFrom(i);
+                else
+                    mulElems = 1;
             }
             else
             {
-                ctx_.curBlock->insts.push_back(createInstr3(Operator::ADD, new RegOperand(idxAcc), new RegOperand(idxAcc), new RegOperand(idxv)));
+                // 形态 2：不包含 leading index（尽量按维度对齐）
+                if (i < nDims)
+                    mulElems = prodFrom(i + 1);
+                else
+                    mulElems = 1;
+            }
+
+            if (mulElems != 1)
+            {
+                Register mulReg = BE::getVReg(BE::I64);
+                emitLoadImmInt(ctx_.curBlock, mulReg, mulElems);
+                Register mul = BE::getVReg(BE::I64);
+                ctx_.curBlock->insts.push_back(
+                    createInstr3(Operator::MUL, new RegOperand(mul), new RegOperand(idxv), new RegOperand(mulReg)));
+                ctx_.curBlock->insts.push_back(
+                    createInstr3(Operator::ADD, new RegOperand(idxAcc), new RegOperand(idxAcc), new RegOperand(mul)));
+            }
+            else
+            {
+                ctx_.curBlock->insts.push_back(
+                    createInstr3(Operator::ADD, new RegOperand(idxAcc), new RegOperand(idxAcc), new RegOperand(idxv)));
             }
         }
 
-        // Byte offset
         Register byteOff = idxAcc;
         if (elemSize != 1)
         {
